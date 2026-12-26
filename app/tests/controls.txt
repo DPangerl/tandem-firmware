@@ -6,8 +6,7 @@ wait 400
 midi BLE BF 00 01
 midi BLE BF 01 03
 midi BLE BF 14 01
-text 0 BASS
-text 1 Rubber Sub
+text 1 BASS
 text 2 keys
 wait 50
 expect heard 1

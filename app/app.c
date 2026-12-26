@@ -17,8 +17,9 @@
 #define LOST_MS 2500u                        /* a phone silent this long is gone: it says something each half second */
 #define START_MS 900u                        /* the start screen, once the app runs */
 #define SLIDE_MS 350u                        /* its two halves coming together */
-#define TITLE_MS 140u                        /* a new title or notice coming in */
 #define CODE_MS 1000u                        /* SEL held this long makes a new code */
+#define LARGE_MS 1000u                       /* what PRESET or ALGO came to stands large this long */
+#define TURNED_MS 1000u                      /* the phone answers a turn within this */
 
 /* to the phone, on channel 16 */
 #define OUT_BUTTON 20u                       /* + B_*: 127 down, 0 up */
@@ -34,7 +35,7 @@
 enum {
     CC_HERE,                                 /* 1 the answer to hello, all of the state follows; 0 still here */
     CC_TRACK,
-    CC_COLOR,                                /* the title's and the knobs': 0 .. 7 a track's, 8 white */
+    CC_COLOR,                                /* the knobs': 0 .. 7 a track's, 8 white */
     CC_BATCH,                                /* a batch's number, after it; answered with OUT_TAKEN once taken */
     CC_REC = 5,                              /* 0 not, 1 armed, 2 recording */
     CC_BEAT,                                 /* the bar's beat, 1 .. 4; 0 stopped */
@@ -45,19 +46,19 @@ enum {
     NCC = CC_BOX + NTRACKS
 };
 enum { KNOB_NONE, KNOB_PLAIN, KNOB_BIPOLAR };
-enum { BOX_EMPTY, BOX_CLIPS, BOX_PLAYING, BOX_MUTED };
+enum { BOX_EMPTY, BOX_CLIPS, BOX_PLAYING, BOX_MUTED, BOX_NONE };
 
 /* and its texts, on channel 15 */
 enum {
-    T_TITLE,
-    T_SUBTITLE,
-    T_KEYS,                                  /* what the keys do */
+    T_TITLE = 1,                             /* what one works on */
+    T_MODE,                                  /* what a finger on the phone does, or what the keys play */
     T_NAME,                                  /* .. 6: the knobs' names */
     T_VALUE = T_NAME + NKNOBS,               /* .. 10: their values */
-    T_LENGTH = T_VALUE + NKNOBS + 1u,        /* what a recording gets */
-    T_NOTICE,                                /* in the title's place while not empty */
-    T_PRESET,                                /* what PRESET goes through */
-    T_ALGO,                                  /* what ALGO goes through */
+    T_COLUMNS = T_VALUE + NKNOBS,            /* the clips' columns shown, "1-4" */
+    T_LENGTH,                                /* what a recording gets */
+    T_TEMPO,
+    T_PRESET,                                /* the name of what PRESET holds */
+    T_ALGO,                                  /* the name of the 4 values ALGO holds */
     NTEXTS
 };
 #define TEXT_MAX 16u
@@ -90,17 +91,18 @@ static struct {                              /* the text coming in, shown only o
 
 /* the pieces of the screen, each drawn on its own, in this order: what a hand is on comes first */
 enum {
+    P_LARGE,                                 /* over the knobs' pieces, in place of them */
     P_KNOB,
     P_VALUE = P_KNOB + NKNOBS,
     P_NAME = P_VALUE + NKNOBS,
-    P_TITLE = P_NAME + NKNOBS,
-    P_META,
-    P_HINT,
+    P_HINT = P_NAME + NKNOBS,
+    P_TITLE,
     P_BOXES,
-    P_REC,
+    P_META,
     NPIECES
 };
 #define ALL_PIECES ((1u << NPIECES) - 1u)
+#define KNOB_PIECES ((1u << P_HINT) - (1u << P_KNOB))
 
 static struct {
     uint32_t keys, btn;                      /* held at the last input */
@@ -109,7 +111,6 @@ static struct {
     uint32_t redraw;                         /* bit P_* */
     uint32_t hello_at, word_at, sel_at;      /* the last hello, the phone's last word, SEL pressed (0 let go) */
     uint32_t start_at;                       /* when the start screen began to move */
-    uint32_t title_at;                       /* when the title or notice last changed */
     float dial[NKNOBS];                      /* where the dials' pointers are, 0 .. 1, on the way to their values */
     float light[NLIGHTS];                    /* how bright the lights are to the eye, 0 .. 1, on the way to their levels */
     uint32_t light_at, press_at;             /* when they last moved, and the pressure was last sent */
@@ -117,7 +118,10 @@ static struct {
     int32_t battery;                         /* as last sent; -1 not yet */
     uint8_t press;                           /* how hard the hardest key is held, as last sent */
     float box_x;                             /* where the selected track's block is, on the way to its box */
-    uint8_t started;                         /* it is over */
+    uint32_t turned, turned_at;              /* the dial turned last, EN_*, and when; NE none */
+    uint32_t named, named_at;                /* the text that is to stand large, and since when; 0 none */
+    uint32_t large;                          /* the one that does */
+    uint8_t started;                         /* the start screen is over */
     uint8_t linked, alone;                   /* a Bluetooth link is up; the screen waits for the phone */
 } ui;
 
@@ -349,6 +353,16 @@ static void lights(void)
     plat_light_levels(levels);
 }
 
+/* a dial is turned, or NE: a button pressed. A name stands large only by its own dial, and the next thing touched has the
+ * knobs back */
+static void hand_on(uint32_t dial)
+{
+    if (dial != ui.turned)
+        ui.named = 0;
+    ui.turned = dial;
+    ui.turned_at = plat_ms();
+}
+
 static void input(void)
 {
     uint32_t keys, btn = plat_buttons(), k;
@@ -367,9 +381,13 @@ static void input(void)
     for (k = 0; k < NB; k++)
         if ((btn ^ ui.btn) >> k & 1u)
             send(0xBFu, OUT_BUTTON + k, (btn >> k & 1u) ? 127u : 0u);
+    if (btn & ~ui.btn)
+        hand_on(NE);
     for (k = 0; k < NE; k++)
-        if ((e = plat_enc((int)k)) != 0)
+        if ((e = plat_enc((int)k)) != 0) {
             send(0xBFu, OUT_ENCODER + k, (uint32_t)(64 + clamp(e, -63, 63)));
+            hand_on(k);
+        }
     ui.keys = keys;
     ui.btn = btn;
     send_pressure(keys);
@@ -435,6 +453,24 @@ static const char *name_text(const char *s)
     return t;
 }
 
+static int same_text(const char *a, const char *b)
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
+/* the first of the large, the middle and the small letters that has room for it */
+static const felucca_font_t *fitting(const felucca_font_t *f, const char *s, int32_t w)
+{
+    static const felucca_font_t *const SMALLER[] = {&FONT_M, &FONT_B, &FONT_XS};
+    uint32_t i;
+    for (i = 0; i < 3u && text_w(f, s) > w; i++)
+        if (SMALLER[i]->h < f->h)
+            f = SMALLER[i];
+    return f;
+}
+
 static void frame_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
 {
     cv_rect(x, y, w, 1, c);
@@ -443,21 +479,28 @@ static void frame_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
     cv_rect(x + w - 1, y, 1, h, c);
 }
 
-/* the page in columns of 57, one a knob, 6 from the edges */
+/* the page in columns of 57, one a knob, 6 from the edges. From the top: what one works on, the tempo's line, the tracks,
+ * the knobs, and under the rule what PRESET and ALGO hold */
 #define EDGE 6
 #define WIDE 228
 #define COLUMN 57
 #define CELL 54                              /* what a column shows, 3 apart */
-#define DIAL_Y 90
+#define TITLE_Y 5
+#define META_Y 33
+#define BOXES_Y 53
+#define NAME_Y 82
+#define DIAL_Y 106
+#define VALUE_Y 158
 #define DIAL_H 48
 #define BOX_STEP 28.6f                       /* from a track's box to the next */
 #define BOX_W 28
 #define BOX_H 22
 
-/* where the dials' cells begin, and the recording's */
-#define ALGO_X 74
-#define REC_X 194
 #define FOOT_Y 193
+#define ALGO_X 144                           /* the foot's halves: PRESET's name has 12 characters, ALGO's 8 */
+#define MODE_W 50
+#define REC_X 72
+#define REC_W 48
 
 static uint16_t color(void) { return COLORS[ui.shown.cc[CC_COLOR] > NTRACKS ? NTRACKS : ui.shown.cc[CC_COLOR]]; }
 
@@ -522,7 +565,7 @@ static void draw_value(uint32_t i)
 {
     char number[TEXT_MAX + 1u];
     const char *unit = "";
-    const felucca_font_t *f = &FONT_M;
+    const felucca_font_t *f;
     uint32_t n;
     int32_t x, unit_w;
     memcpy(number, ui.shown.text[T_VALUE + i], sizeof number);
@@ -533,25 +576,27 @@ static void draw_value(uint32_t i)
             break;
         }
     unit_w = *unit ? 2 + text_w(&FONT_XS, unit) : 0;
-    if (text_w(f, number) + unit_w > CELL)
-        f = &FONT_B;
-    cv_begin(CELL, 26, C_BLACK);
+    f = fitting(&FONT_M, number, COLUMN - 1 - unit_w);
+    cv_begin(COLUMN, 26, C_BLACK);
     if (ui.shown.cc[CC_KNOB_KIND + i] != KNOB_NONE) {
-        x = cv_text(0, f == &FONT_M ? 0 : 4, f, number, C_WHITE);
+        x = cv_text(0, f == &FONT_M ? 0 : f == &FONT_B ? 4 : 9, f, number, C_WHITE);
         cv_text(x + 2, 9, &FONT_XS, unit, C_LABEL);
     }
-    cv_blit(EDGE + i * COLUMN, 143);
+    cv_blit(EDGE + i * COLUMN, VALUE_Y);
 }
 
+/* over its dial: what a knob turns is said nowhere else */
 static void draw_name(uint32_t i)
 {
-    cv_begin(COLUMN, 15, C_BLACK);
+    const char *name = name_text(ui.shown.text[T_NAME + i]);
+    const felucca_font_t *f = fitting(&FONT_B, name, CELL);
+    cv_begin(COLUMN, 22, C_BLACK);
     if (ui.shown.cc[CC_KNOB_KIND + i] != KNOB_NONE)
-        cv_text(0, 0, &FONT_XS, ui.shown.text[T_NAME + i], C_LABEL);
-    cv_blit(EDGE + i * COLUMN, 170);
+        cv_text(0, f == &FONT_B ? 0 : 5, f, f == &FONT_B ? name : ui.shown.text[T_NAME + i], C_WHITE);
+    cv_blit(EDGE + i * COLUMN, NAME_Y);
 }
 
-/* the 8 tracks as numbered boxes: the selected one filled, the block sliding there. One that plays has the bar's 4
+/* the tracks there are as numbered boxes: the selected one filled, the block sliding there. One that plays has the bar's 4
  * beats under its number, the one now bright */
 static void draw_boxes(void)
 {
@@ -559,7 +604,8 @@ static void draw_boxes(void)
     int32_t block = (int32_t)(ui.box_x + 0.5f);
     cv_begin(WIDE + 1, BOX_H, C_BLACK);
     for (i = 0; i < NTRACKS; i++)
-        frame_rect((int32_t)((float)i * BOX_STEP), 0, BOX_W + 1, BOX_H, C_RULE);
+        if (ui.shown.cc[CC_BOX + i] != BOX_NONE)
+            frame_rect((int32_t)((float)i * BOX_STEP), 0, BOX_W + 1, BOX_H, C_RULE);
     cv_rect(block, 0, BOX_W + 1, BOX_H, COLORS[track]);
     for (i = 0; i < NTRACKS; i++) {
         uint32_t state = ui.shown.cc[CC_BOX + i];
@@ -567,6 +613,8 @@ static void draw_boxes(void)
         uint32_t on = mid >= block && mid <= block + BOX_W;
         uint16_t ink = on ? C_BLACK : state == BOX_EMPTY || state == BOX_MUTED ? C_LABEL : COLORS[i];
         char t[2] = {(char)('1' + i), 0};
+        if (state == BOX_NONE)
+            continue;
         cv_text(x + (BOX_W + 1 - text_w(&FONT_B, t)) / 2, state == BOX_PLAYING ? -1 : 1, &FONT_B, t, ink);
         if (state == BOX_PLAYING)
             for (k = 0; k < 4u; k++)
@@ -575,7 +623,7 @@ static void draw_boxes(void)
         else if (state == BOX_MUTED)
             cv_line(x + 2, 19, x + 26, 2, ink);
     }
-    cv_blit(EDGE, 6);
+    cv_blit(EDGE, BOXES_Y);
 }
 
 #define BATTERY_W 17
@@ -593,69 +641,85 @@ static void draw_battery(int32_t x, int32_t y)
         cv_rect(x + 2 + i * 4, y + 2, 3, 5, c);
 }
 
-/* over the title: the subtitle, and at the right what the keys do, and the battery */
-static void draw_meta(void)
-{
-    const char *keys = ui.shown.text[T_KEYS];
-    cv_begin(WIDE, 15, C_BLACK);
-    cv_text(0, 0, &FONT_XS, ui.shown.text[T_SUBTITLE], C_LABEL);
-    cv_text(WIDE - BATTERY_W - 6 - text_w(&FONT_XS, keys), 0, &FONT_XS, keys, C_WHITE);
-    draw_battery(WIDE - BATTERY_W, 3);
-    cv_blit(EDGE, 32);
-}
-
-/* 1 when something has just begun to come in, 0 once it is there */
-static float left_of(uint32_t since)
-{
-    uint32_t t = plat_ms() - since;
-    float left = t < TITLE_MS ? 1.0f - (float)t / (float)TITLE_MS : 0.0f;
-    return left * left;
-}
-
-/* the title, coming in from the right, or black on white the notice over it, its ground growing from the left */
+/* what one works on in its track's colour, and what a finger on the phone does while that is not playing */
 static void draw_title(void)
 {
-    const char *notice = ui.shown.text[T_NOTICE], *title = name_text(*notice ? notice : ui.shown.text[T_TITLE]);
-    const felucca_font_t *f = text_w(&FONT_L, title) <= WIDE - 12 ? &FONT_L : &FONT_M;
-    float left = left_of(ui.title_at);
-    int32_t y = f == &FONT_L ? 0 : 7;
-    cv_begin(WIDE, 38, C_BLACK);
-    if (*notice) {
-        cv_rect(0, 0, (int32_t)((float)WIDE * (1.0f - left)), 38, C_WHITE);
-        cv_text(6, y, f, title, C_BLACK);
-    } else {
-        cv_text((int32_t)(40.0f * left), y, f, title, color());
+    const char *mode = ui.shown.text[T_MODE], *title = name_text(ui.shown.text[T_TITLE]);
+    int32_t on = *mode && !same_text(mode, "keys") && !same_text(mode, "pads");
+    const felucca_font_t *f = fitting(&FONT_M, title, on ? WIDE - MODE_W - 6 : WIDE);
+    cv_begin(WIDE, 26, C_BLACK);
+    cv_text(0, (25 - f->h) / 2, f, title, color());
+    if (on) {
+        cv_rect(WIDE - MODE_W, 3, MODE_W, 19, C_WHITE);
+        cv_text(WIDE - (MODE_W + text_w(&FONT_XS, mode)) / 2, 5, &FONT_XS, mode, C_BLACK);
     }
-    cv_blit(EDGE, 47);
+    cv_blit(EDGE, TITLE_Y);
 }
 
-/* what the two dials go through now */
-static void draw_hint(void)
-{
-    const char *preset = ui.shown.text[T_PRESET], *algo = ui.shown.text[T_ALGO];
-    cv_begin(REC_X - EDGE - 2, 38, C_BLACK);
-    if (*preset) {
-        cv_text(0, 0, &FONT_XS, "preset", C_LABEL);
-        cv_text(0, 15, &FONT_B, name_text(preset), C_WHITE);
-    }
-    if (*algo) {
-        cv_text(ALGO_X - EDGE, 0, &FONT_XS, "algo", C_LABEL);
-        cv_text(ALGO_X - EDGE, 15, &FONT_B, name_text(algo), C_WHITE);
-    }
-    cv_blit(EDGE, FOOT_Y + 4);
-}
-
-/* the length a recording gets, framed: red while armed, filled red while recording */
+/* a recording and the length it gets: framed while armed, filled while it runs */
 static void draw_rec(void)
 {
     const char *length = ui.shown.text[T_LENGTH];
     uint32_t rec = ui.shown.cc[CC_REC];
-    cv_begin(40, 41, rec > 1u ? C_REC : C_BLACK);
-    if (rec < 2u)
-        frame_rect(0, 0, 40, 41, rec ? C_REC : C_RULE);
-    cv_text(5, 2, &FONT_XS, "len", rec > 1u ? C_BLACK : C_LABEL);
-    cv_text(5, 15, &FONT_M, length, rec > 1u ? C_BLACK : rec ? C_REC : C_WHITE);
-    cv_blit(REC_X, FOOT_Y + 2);
+    uint16_t ink = rec > 1u ? C_BLACK : C_REC;
+    int32_t x, length_w = *length >= '0' && *length <= '9' ? 6 + text_w(&FONT_XS, length) : 0;
+    if (!rec)
+        return;
+    if (rec > 1u)
+        cv_rect(REC_X, 0, REC_W, 15, C_REC);
+    else
+        frame_rect(REC_X, 0, REC_W, 15, C_REC);
+    x = cv_text(REC_X + (REC_W - text_w(&FONT_XS, "rec") - length_w) / 2, 1, &FONT_XS, "rec", ink);
+    if (length_w)
+        cv_text(x + 6, 1, &FONT_XS, length, ink);
+}
+
+/* the tempo, a recording, the clips' columns shown and the battery */
+static void draw_meta(void)
+{
+    const char *tempo = ui.shown.text[T_TEMPO], *columns = ui.shown.text[T_COLUMNS];
+    int32_t x;
+    cv_begin(WIDE, 15, C_BLACK);
+    if (*tempo)
+        cv_text(cv_text(0, 1, &FONT_XS, tempo, C_WHITE) + 3, 1, &FONT_XS, "bpm", C_LABEL);
+    draw_rec();
+    if (*columns) {
+        x = WIDE - BATTERY_W - 8 - text_w(&FONT_XS, columns);
+        cv_text(x, 1, &FONT_XS, columns, C_WHITE);
+        cv_text(x - 5 - text_w(&FONT_XS, "clips"), 1, &FONT_XS, "clips", C_LABEL);
+    }
+    draw_battery(WIDE - BATTERY_W, 3);
+    cv_blit(EDGE, META_Y);
+}
+
+static void draw_held(int32_t x, int32_t w, const char *dial, const char *text)
+{
+    const char *name = name_text(text);
+    const felucca_font_t *f = fitting(&FONT_B, name, w);
+    if (!*name)
+        return;
+    cv_text(x, 0, &FONT_XS, dial, C_LABEL);
+    cv_text(x, 15 + (20 - f->h) / 2, f, name, C_WHITE);
+}
+
+/* what the two dials hold now */
+static void draw_hint(void)
+{
+    cv_begin(WIDE, 38, C_BLACK);
+    draw_held(0, ALGO_X - EDGE - 6, "preset", ui.shown.text[T_PRESET]);
+    draw_held(ALGO_X - EDGE, WIDE + EDGE - ALGO_X, "algo", ui.shown.text[T_ALGO]);
+    cv_blit(EDGE, FOOT_Y + 4);
+}
+
+/* the same, for whoever is turning one of them */
+static void draw_large(void)
+{
+    const char *name = name_text(ui.shown.text[ui.large]);
+    const felucca_font_t *f = fitting(&FONT_L, name, WIDE);
+    cv_begin(WIDE, 58, C_BLACK);
+    cv_text(0, 0, &FONT_XS, ui.large == T_PRESET ? "preset" : "algo", C_LABEL);
+    cv_text(0, 18 + (38 - f->h) / 2, f, name, color());
+    cv_blit(EDGE, NAME_Y + 20);
 }
 
 #define CODE_H 38
@@ -734,22 +798,22 @@ static void draw_alone(void)
 
 static void draw_piece(uint32_t p)
 {
-    if (p < P_VALUE)
+    if (p == P_LARGE)
+        draw_large();
+    else if (p < P_VALUE)
         draw_knob(p - P_KNOB);
     else if (p < P_NAME)
         draw_value(p - P_VALUE);
-    else if (p < P_TITLE)
+    else if (p < P_HINT)
         draw_name(p - P_NAME);
-    else if (p == P_TITLE)
-        draw_title();
-    else if (p == P_META)
-        draw_meta();
     else if (p == P_HINT)
         draw_hint();
+    else if (p == P_TITLE)
+        draw_title();
     else if (p == P_BOXES)
         draw_boxes();
     else
-        draw_rec();
+        draw_meta();
 }
 
 /* the pieces a controller or a text is on */
@@ -762,7 +826,7 @@ static uint32_t cc_pieces(uint32_t i)
         return (1u << P_KNOB | 1u << P_VALUE | 1u << P_NAME) << (i - CC_KNOB_KIND);
     if (i >= CC_KNOB)
         return 0;                            /* animate() turns the dial there */
-    return i == CC_COLOR ? KNOBS << P_KNOB | 1u << P_TITLE : i == CC_REC ? 1u << P_REC : 0u;
+    return i == CC_COLOR ? KNOBS << P_KNOB | 1u << P_TITLE | 1u << P_LARGE : i == CC_REC ? 1u << P_META : 0u;
 }
 
 static uint32_t text_pieces(uint32_t i)
@@ -771,16 +835,9 @@ static uint32_t text_pieces(uint32_t i)
         return 1u << (P_NAME + i - T_NAME);
     if (i >= T_VALUE && i < T_VALUE + NKNOBS)
         return 1u << (P_VALUE + i - T_VALUE);
-    return i == T_LENGTH ? 1u << P_REC
-         : i >= T_PRESET ? 1u << P_HINT
-         : i == T_SUBTITLE || i == T_KEYS ? 1u << P_META : 1u << P_TITLE;
-}
-
-static int same_text(const char *a, const char *b)
-{
-    while (*a && *a == *b)
-        a++, b++;
-    return *a == *b;
+    if (i >= T_PRESET)
+        return 1u << P_HINT | 1u << P_LARGE;
+    return i >= T_COLUMNS ? 1u << P_META : 1u << P_TITLE;
 }
 
 /* the phone's word as it is now, whole, and what of the screen it changes */
@@ -805,9 +862,11 @@ static void take_word(void)
     for (i = 0; i < NTEXTS; i++)
         if (!same_text(now.text[i], ui.shown.text[i])) {
             ui.redraw |= text_pieces(i);
-            /* a notice that changes, as while MASTER is turned, stays where it is */
-            if ((i == T_NOTICE && !(now.text[i][0] && ui.shown.text[i][0])) || (i == T_TITLE && !now.text[T_NOTICE][0]))
-                ui.title_at = plat_ms();
+            if (i >= T_PRESET && ui.turned == (i == T_PRESET ? EN_PRESET : EN_ALGO)
+                && plat_ms() - ui.turned_at < TURNED_MS) {
+                ui.named = now.text[i][0] ? i : 0u;
+                ui.named_at = plat_ms();
+            }
         }
     ui.shown = now;
 }
@@ -831,8 +890,7 @@ static float dial_target(uint32_t i)
     return at < 64.0f ? at / 128.0f : 0.5f + (at - 64.0f) / 126.0f;
 }
 
-/* what moves by itself: the dials to their values, up from 0 when they come, the block to the selected track, and the
- * title coming in */
+/* what moves by itself: the dials to their values, up from 0 when they come, and the block to the selected track */
 static void animate(void)
 {
     uint32_t i;
@@ -843,11 +901,19 @@ static void animate(void)
             ui.redraw |= 1u << (P_KNOB + i);
     if (glide(&ui.box_x, (float)(int32_t)((float)(ui.shown.cc[CC_TRACK] % NTRACKS) * BOX_STEP), 1.0f))
         ui.redraw |= 1u << P_BOXES;
-    if (ui.title_at) {
-        ui.redraw |= 1u << P_TITLE;
-        if (plat_ms() - ui.title_at >= TITLE_MS)
-            ui.title_at = 0;                 /* drawn once more, in its place */
+}
+
+/* a name turned to takes the knobs' place, and gives it back */
+static void change_large(void)
+{
+    if (ui.named && plat_ms() - ui.named_at >= LARGE_MS)
+        ui.named = 0;
+    if (ui.named != ui.large) {
+        ui.large = ui.named;
+        ui.redraw |= 1u << P_LARGE | KNOB_PIECES;
+        lcd_fill(0, NAME_Y, 240, VALUE_Y + 26 - NAME_Y, C_BLACK);
     }
+    ui.redraw &= ui.large ? ~KNOB_PIECES : ~(1u << P_LARGE);
 }
 
 void app_ui_init(void)
@@ -883,6 +949,7 @@ void app_frame(void)
     if (ui.alone == ui.shown.heard) {        /* the phone's first word, or the link lost */
         ui.alone = !ui.shown.heard;
         ui.redraw = ALL_PIECES;
+        ui.named = ui.large = 0;
         lcd_fill(0, 0, 240, 240, C_BLACK);
         if (!ui.alone)
             lcd_fill(0, FOOT_Y - 1, 240, 1, C_RULE);
@@ -898,6 +965,7 @@ void app_frame(void)
         return;
     }
     animate();
+    change_large();
     for (p = 0; p < NPIECES; p++)
         if (ui.redraw >> p & 1u) {
             ui.redraw &= ~(1u << p);
@@ -918,6 +986,8 @@ int app_expect(const char *what, int *got)
     }
     if (!strncmp(what, "phone", 5))          /* phoneN: controller N as the screen has it */
         *got = ui.shown.cc[atoi(what + 5) % (int)NCC];
+    else if (!strcmp(what, "large"))         /* the text that stands over the knobs, 0 none */
+        *got = (int)ui.large;
     else if (!strcmp(what, "heard"))
         *got = ui.shown.heard;
     else if (!strcmp(what, "code"))

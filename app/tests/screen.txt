@@ -1,0 +1,170 @@
+# The info screen: one track, all 8, the modes, the longest texts, and the name PRESET or ALGO came to standing large over
+# the knobs; run as basic.txt is.
+
+wait 1000
+ble connect
+wait 400
+midi BLE BF 00 01
+
+# a new project: one empty track
+midi BLE BF 14 01
+midi BLE BF 15 01
+midi BLE BF 16 01
+midi BLE BF 17 01
+midi BLE BF 10 40
+midi BLE BF 11 20
+midi BLE BF 12 60
+midi BLE BF 13 08
+midi BLE BF 19 04
+midi BLE BF 1A 04
+midi BLE BF 1B 04
+midi BLE BF 1C 04
+midi BLE BF 1D 04
+midi BLE BF 1E 04
+midi BLE BF 1F 04
+text 1 track 1
+text 2 keys
+text 3 cutoff
+text 4 reso
+text 5 attack
+text 6 space
+text 7 50 %
+text 8 25 %
+text 9 75 %
+text 10 6 %
+text 11 1-4
+text 13 120.0
+text 14 init
+text 15 macros
+wait 500
+expect phone25 4
+expect large 0
+shot one-track.png
+
+# all 8, playing; 3 and 6 muted; the third column of beats
+midi BLE BF 01 04
+midi BLE BF 02 04
+midi BLE BF 06 03
+midi BLE BF 18 02
+midi BLE BF 19 02
+midi BLE BF 1A 03
+midi BLE BF 1B 01
+midi BLE BF 1C 02
+midi BLE BF 1D 03
+midi BLE BF 1E 02
+midi BLE BF 1F 00
+text 1 keys 2
+text 11 5-8
+text 13 97.5
+text 14 warm felt
+wait 400
+midi BLE BF 00 00
+shot play.png
+text 2 select
+wait 50
+shot select.png
+text 2 edit
+wait 50
+shot edit.png
+text 2 rec
+text 12 16
+midi BLE BF 05 01
+wait 50
+shot rec-armed.png
+midi BLE BF 05 02
+text 12 --
+wait 50
+shot rec-free.png
+midi BLE BF 05 00
+text 2 keys
+
+# a name that changes without its dial turned stays small, and so does one after SELECT
+text 14 one
+wait 50
+expect large 0
+midi BLE BF 00 00
+turn PRESET 1
+turn SELECT 1
+wait 50
+text 14 two
+wait 50
+expect large 0
+
+# PRESET turned: its name is large for a second from the last change on, then the knobs are back, with what changed under it
+turn PRESET 1
+wait 50
+text 14 warm felt
+text 7 99 %
+midi BLE BF 10 7F
+wait 50
+expect large 14
+shot preset-large.png
+wait 700
+turn PRESET 1
+wait 50
+text 14 glass
+wait 700
+midi BLE BF 00 00
+expect large 14
+wait 400
+expect large 0
+wait 300
+shot preset-over.png
+
+# ALGO the same; a knob turned has the knobs back at once
+turn ALGO 1
+wait 50
+text 15 mix
+wait 50
+expect large 15
+shot algo-large.png
+turn K1 1
+wait 50
+expect large 0
+midi BLE BF 00 00
+
+# the longest texts, as wide as they come, and as they may well be
+midi BLE BF 05 02
+text 1 WWWWWWWWWWWW
+text 2 select
+text 3 WWWWWWWW
+text 4 feedback
+text 5 envelope
+text 6 WAVEFORM
+text 7 WWWWWWWW
+text 8 -12.4 dB
+text 9 12000 Hz
+text 10 sidechai
+text 11 13-16
+text 12 32
+text 13 120.00
+turn PRESET 1
+wait 50
+text 14 WWWWWWWWWWWW
+text 15 WWWWWWWW
+wait 50
+expect large 14
+shot longest-large.png
+wait 1100
+midi BLE BF 00 00
+expect large 0
+wait 300
+shot longest.png
+text 1 midnight pad
+text 14 midnight pad
+text 15 feedback
+wait 50
+midi BLE BF 00 00
+shot long.png
+turn PRESET 1
+wait 50
+text 14 hammond drum
+wait 50
+shot long-large.png
+
+# the link lost while a name is large: the waiting screen is whole, and so are the knobs once the phone is back
+ble disconnect
+wait 50
+expect heard 0
+expect large 0
+shot large-lost.png
