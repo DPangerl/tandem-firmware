@@ -1,0 +1,84 @@
+# Lights, pressure, the MIDI jack, MASTER and the screen's brightness; run as basic.txt is.
+
+wait 1000
+ble connect
+wait 400
+midi BLE BF 00 01
+midi BLE BF 01 03
+midi BLE BF 14 01
+text 0 BASS
+text 1 Rubber Sub
+text 2 keys
+wait 50
+expect heard 1
+
+# the lights: half, faint, any brightness, PLAY's green; then a pulse between bright and half, never under it; then a breath
+midi BLE 9E 0B 00
+midi BLE 9E 0E 02
+midi BLE 9E 05 01
+midi BLE 9F 35 5F
+midi BLE 9F 37 00
+wait 400
+expect light11 0
+expect light14 60
+expect light5 18
+expect light15 49
+expect light17 0
+leds
+midi BLE 9E 0B 1B
+wait 1000
+expect light11 94
+wait 250
+expect light11 95
+wait 250
+expect light11 66
+wait 250
+expect light11 65
+wait 250
+midi BLE 9E 0B 20
+wait 300
+expect light11 97
+wait 500
+expect light11 66
+wait 500
+expect light11 58
+wait 500
+expect light11 89
+midi BLE BF 00 00
+
+midi BLE BF 00 00
+# the hardest held key's pressure, and none once it is let go
+out
+key 3 down 100 60
+wait 700
+expect_out BLE D0 4C
+key 3 up
+wait 100
+expect_out BLE D0 00
+
+midi BLE BF 00 00
+
+# what comes in through the jack goes on to the phone and is not taken for the phone's
+out
+midi TRS 93 3C 64
+wait 50
+expect_out BLE BF 42 01
+expect_out BLE 93 3C 64
+midi TRS BF 01 06
+midi TRS F8
+wait 50
+expect phone1 3
+expect_no_out BLE F8
+
+midi BLE BF 00 00
+
+# MASTER, and a screen dimmed to a half that stays so
+out
+master 4096
+wait 50
+expect_out BLE BF 43 7F
+midi BLE BF 07 02
+wait 50
+expect backlight 8
+wait 400
+shot battery.png

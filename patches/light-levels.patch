@@ -1,0 +1,67 @@
+diff --git a/boards/fm1/fm1_input.h b/boards/fm1/fm1_input.h
+index 8e85f39..c1a9bf9 100644
+--- a/boards/fm1/fm1_input.h
++++ b/boards/fm1/fm1_input.h
+@@ -679,15 +679,20 @@ static void fm1__breath_frame(void)               /* (a new frame, before column
+  * (the frame wraps at FM1_IDLE_FRAMES): a key or a button down ends it before its frame is drawn (the LEDs as the
+  * last frame left them, for the UI to take over), so does fm1_led_anim_stop (the main loop: a knob turned, the
+  * transport started) */
+-/* a third way, the UI's levels (fm1_led_levels_start; fm1__an_idle 2): each frame draws fm1_led_lv[id] (0..64 |
+- * FM1_ANIM_GLOW, written by the main loop at any time: a byte each) as the sweep draws its own, endless, and a key or a
++/* a third way, the UI's levels (fm1_led_levels_start; fm1__an_idle 2): each frame draws fm1_led_lv[id]
++ * (0..FM1_LV_FULL | FM1_LV_GLOW, written by the main loop at any time: a halfword each; finer than the sweep's 64, whose
++ * steps and beats show in a slow breath) as the sweep draws its own, endless, and a key or a
+  * button down does not end it. So the UI can fade any LED (a press flashing out, a breath while idle) with the sweep's
+  * own sigma-delta, until fm1_led_anim_stop */
+-static volatile uint8_t fm1_led_lv[FM1_NKEY];
++#define FM1_NLED (FM1_NKEY + 1u)  /* the UI's levels have one more: PLAY's second, green LED (column 8, row PA5: no key) */
++#define FM1_LV_FULL 1024u
++#define FM1_LV_GLOW 0x8000u
++#define FM1__LV(q) (((q) & 0x7Fu) * (FM1_LV_FULL / FM1_ANIM_FULL) | ((q) & FM1_ANIM_GLOW ? FM1_LV_GLOW : 0u))   /* a sweep's level */
++static volatile uint16_t fm1_led_lv[FM1_NLED];
+ #define FM1_ANIM_STEP FM1__MAX((FM1_TICK_US + 50u) / 100u, 1u)   /* the sweep's frames (1.1 ms, fm1_led_anim.h) a frame */
+ static uint16_t fm1__an_f;
+-static uint8_t fm1__an_glow, fm1__an_idle, fm1__an_cb[FM1_NKEY], fm1__an_acc[FM1_NKEY];   /* each LED: column << 3 | row,
+-                                                                                            * its sigma-delta */
++static uint8_t fm1__an_glow, fm1__an_idle, fm1__an_cb[FM1_NLED];   /* each LED: column << 3 | row */
++static uint16_t fm1__an_acc[FM1_NLED];                                 /* its sigma-delta */
+ static __attribute__((noinline)) void fm1__anim_frame(void)
+ {
+     uint32_t f = fm1__an_f - 1u, i, idle = fm1__an_idle;
+@@ -699,17 +704,17 @@ static __attribute__((noinline)) void fm1__anim_frame(void)
+         }
+         f = FM1_ANIM_FRAMES;
+     }
+-    for (i = 0; i < FM1_NKEY; i++) {
+-        uint32_t q = idle == 2u ? fm1_led_lv[i] : idle ? fm1_idle_level(f, i, fm1__an_glow) : fm1_anim_level(f, i, fm1__an_glow);
+-        uint32_t cb = fm1__an_cb[i], a = fm1__an_acc[i] + (q & 0x7Fu);
++    for (i = 0; i < (idle == 2u ? FM1_NLED : FM1_NKEY); i++) {
++        uint32_t q = idle == 2u ? fm1_led_lv[i] : FM1__LV(idle ? fm1_idle_level(f, i, fm1__an_glow) : fm1_anim_level(f, i, fm1__an_glow));
++        uint32_t cb = fm1__an_cb[i], a = fm1__an_acc[i] + (q & ~FM1_LV_GLOW);
+         uint32_t m = 1u << (cb & 7u);
+-        if (a >= FM1_ANIM_FULL) {                  /* lit frames: q of 64, a first order sigma-delta each */
+-            a -= FM1_ANIM_FULL;
++        if (a >= FM1_LV_FULL) {                    /* lit frames: q of FM1_LV_FULL, a first order sigma-delta each */
++            a -= FM1_LV_FULL;
+             l[cb >> 3] |= (uint8_t)m;
+         }
+-        if (q & FM1_ANIM_GLOW)
++        if (q & FM1_LV_GLOW)
+             d[cb >> 3] |= (uint8_t)m;
+-        fm1__an_acc[i] = (uint8_t)a;
++        fm1__an_acc[i] = (uint16_t)a;
+     }
+     if (idle == 1u)                                /* (endless: the frame wraps; the UI's levels have no frames) */
+         f = (f + FM1_ANIM_STEP) & (FM1_IDLE_FRAMES - 1u);
+@@ -731,8 +736,9 @@ static void fm1__anim_begin(uint32_t glow, uint32_t idle)
+             for (c = 0; c < FM1_NCOL; c++)
+                 if (FM1_KEYMAP[r][c] == (int8_t)i)
+                     fm1__an_cb[i] = (uint8_t)(c << 3 | r);
+-    for (i = 0; i < FM1_NKEY; i++)
+-        fm1__an_acc[i] = FM1_ANIM_FULL / 2u;
++    fm1__an_cb[FM1_NKEY] = 8u << 3 | 1u;
++    for (i = 0; i < FM1_NLED; i++)
++        fm1__an_acc[i] = FM1_LV_FULL / 2u;
+     for (c = 0; c < FM1_NCOL; c++)
+         fm1_led[c] = fm1_led_dim[c] = fm1_led_breath[c] = fm1_led_mid[c] = 0;
+     fm1__an_glow = glow != 0u;

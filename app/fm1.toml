@@ -1,0 +1,15 @@
+# Build settings (tools/build.py)
+name = "TANDEM"              # APP_NAME is in app.h; this names the build's files
+id_prefix = "FM-1_77"          # package identity (each firmware its own): dev FM-1_1100, releases FM-1_11XXYYZZ
+usb_manufacturer = "DPangerl"
+usb_product = "Tandem FM-1"
+title = "Tandem"
+o2 = []                        # separate units compiled at -O2 (an app's DSP)
+words = "words.tsv"
+font_full = ["M", "L"]          # lower case in the title and the lengths
+ble = true                     # Bluetooth MIDI (--no-ble builds without it)
+ble_stack = "own"              # no JieLi Bluetooth library
+backlight = true               # the screen's brightness, set on the phone
+ble_central = true             # and the FM-1 connects to Bluetooth MIDI devices too
+licence = "MPL-2.0"
+repo = "https://github.com/DPangerl/ios-music"

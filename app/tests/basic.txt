@@ -1,0 +1,236 @@
+# The app in the host simulator: firmware/build.sh --host, then
+#   app/build/host/tandem_host app/tests/basic.txt app/build/host
+# "text N WORDS" sends text N as the phone does (begin, two characters a message, end). docs/PROTOCOL.md has the numbers.
+
+# no phone yet: hello at boot, again every second, and when a link comes up
+splashshot splash.png
+wait 600
+shot start.png
+wait 400
+expect heard 0
+expect_out USB BF 3C 01
+shot no-phone.png
+out
+wait 1000
+expect_out USB BF 3C 01
+out
+ble connect
+wait 50
+expect_out BLE BF 3C 01
+shot no-phone-linked.png
+
+# a computer's notes and clock are not the phone
+midi USB 90 3C 64
+midi USB F8
+wait 50
+expect heard 0
+
+# what is touched goes out raw
+out
+key 3 down
+wait 50
+key 3 up
+wait 50
+expect_out USB 80 38 00
+tap PLAY
+wait 50
+expect_out USB BF 1E 7F
+expect_out USB BF 1E 00
+turn K1 1
+wait 50
+expect_out USB BF 2B 41
+turn SELECT -1
+wait 50
+expect_out USB BF 28 3F
+
+# nothing counts before the phone's answer to hello
+midi BLE BF 01 01
+wait 50
+expect heard 0
+midi BLE BF 00 01
+wait 50
+expect heard 1
+
+# the grid: track 2 selected and playing, 1 playing, 3 and 4 with clips, 5 muted, the rest empty; recording
+midi BLE BF 01 01
+midi BLE BF 02 01
+midi BLE BF 05 02
+midi BLE BF 06 03
+midi BLE BF 18 02
+midi BLE BF 19 02
+midi BLE BF 1A 01
+midi BLE BF 1B 01
+midi BLE BF 1C 03
+midi BLE BF 14 01
+midi BLE BF 15 01
+midi BLE BF 16 01
+midi BLE BF 17 01
+midi BLE BF 10 28
+midi BLE BF 11 00
+midi BLE BF 12 7F
+midi BLE BF 13 40
+text 0 BASS
+text 1 Rubber Sub
+text 2 clips
+text 3 cutoff
+text 4 reso
+text 5 drive
+text 6 glide
+text 7 31 %
+text 8 0 %
+text 9 100 %
+text 10 50 %
+text 12 4
+text 14 sounds
+midi BLE 9F 35 01
+midi BLE 9F 37 02
+midi BLE 9E 0B 02
+midi BLE 9E 0A 02
+midi BLE 9E 06 01
+wait 50
+expect heard 1
+expect phone1 1
+expect phone16 40
+expect_text 0 BASS
+expect_text 1 Rubber Sub
+leds
+shot grid-moving.png
+wait 400
+shot grid.png
+
+# no more hellos while the phone is there
+out
+wait 1000
+midi BLE BF 00 00
+wait 2000
+midi BLE BF 00 00
+wait 2000
+midi BLE BF 00 00
+expect_no_out BLE BF 3C 01
+expect heard 1
+expect phone1 1
+
+# a batch's number is answered once it is taken
+out
+midi BLE BF 03 07
+wait 50
+expect_out BLE BF 3D 07
+
+# a text without its end is not shown
+midi BLE BE 00 00
+midi BLE EE 4B 45
+wait 50
+expect_text 0 BASS
+midi BLE EE 59 53
+midi BLE BE 7F 00
+wait 50
+expect_text 0 KEYS
+
+# the track page: pan, which grows from the middle, a recording armed
+midi BLE BF 01 02
+midi BLE BF 02 02
+midi BLE BF 05 01
+midi BLE BF 14 02
+midi BLE BF 16 02
+midi BLE BF 17 02
+midi BLE BF 10 28
+midi BLE BF 12 40
+midi BLE BF 13 7F
+text 0 Wavetable
+text 1 source 2 of 9
+text 2 keys
+text 3 pan
+text 5 detune
+text 6 tilt
+text 7 L 37
+text 8 -12.4 dB
+text 9 0 ct
+text 10 +12.0 dB
+text 12 16
+text 14 part
+text 15 back
+wait 50
+expect_text 14 part
+shot track-moving.png
+wait 400
+shot track.png
+
+# the clip page: a 12 character title, a subtitle at its longest, two knobs only
+midi BLE BF 01 03
+midi BLE BF 02 03
+midi BLE BF 05 00
+midi BLE BF 14 01
+midi BLE BF 16 00
+midi BLE BF 17 00
+text 0 DRUM MACHINE
+text 1 slice 12 of 16 A
+text 3 start
+text 4 WAVEFORM
+text 7 1.2.250
+text 8 127
+text 12 --
+text 14 values
+text 15 cancel
+wait 50
+shot clip-moving.png
+wait 400
+shot clip.png
+
+# the projects: no knobs, a notice over the title
+midi BLE BF 02 08
+midi BLE BF 14 00
+midi BLE BF 15 00
+midi BLE BF 1B 03
+text 0 Untitled
+text 1 3 of 12
+text 2 clips
+text 12 4
+text 14 project
+wait 50
+shot projects-moving.png
+wait 400
+shot projects.png
+text 13 SAVED
+wait 50
+shot notice-moving.png
+wait 400
+shot notice.png
+text 13
+wait 50
+expect_text 13
+expect_text 0 Untitled
+
+# the app died, but its phone keeps the link up: after 2.5 seconds of silence the FM-1 waits, and says hello again
+out
+wait 2400
+expect heard 1
+wait 200
+expect heard 0
+leds
+expect_out BLE BF 3C 01
+midi BLE BF 00 00
+wait 50
+expect heard 0
+midi BLE BF 00 01
+midi BLE BF 01 04
+wait 50
+expect heard 1
+expect phone1 4
+
+# the link lost: the lights go off and the screen waits for the phone
+ble disconnect
+wait 50
+expect heard 0
+leds
+shot link-lost.png
+
+# SEL held makes a new code and restarts; a tap does not
+tap SEL
+wait 1500
+shot code-before.png
+press SEL
+wait 1100
+release SEL
+wait 1500
+shot code-after.png
+expect heard 0

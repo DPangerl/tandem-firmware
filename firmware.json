@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "tandem",
+  "name": "Tandem",
+  "license": "MPL-2.0",
+  "source": "https://github.com/DPangerl/ios-music",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["bluetooth-midi", "bluetooth-midi-devices", "usb-audio-in", "usb-audio-out", "velocity", "pressure", "screen-reader"]
+  }
+}

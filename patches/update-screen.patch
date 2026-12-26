@@ -1,0 +1,232 @@
+diff --git a/loader/ldr_screen.c b/loader/ldr_screen.c
+index 8175e8d..00d8a66 100644
+--- a/loader/ldr_screen.c
++++ b/loader/ldr_screen.c
+@@ -1,10 +1,11 @@
+ /* SPDX-License-Identifier: MPL-2.0
+  * Copyright (C) 2026 Charles Vestal */
+-/* The update loader's screen: "UPDATING", "DO NOT UNPLUG" and "DO NOT POWER OFF" (smaller), a bar that fills as the
+- * app area is written (ldr_progress) and its percentage under it, in the installer page's colours. Until the host
+- * starts the install, a short piece of the bar sweeps across it (the loader waits, alive). Mid-install, a host silent
++/* The update loader's screen: "UPDATING", "DO NOT UNPLUG" and "DO NOT POWER OFF" (smaller) and a percentage under
++ * Tandem's mark, a T of two blocks that fills as the app area is written (ldr_progress): the lower block, the FM-1,
++ * from its foot up, then the upper one, the phone, from the left. Until the host
++ * starts the install, a short piece of the upper block sweeps across it (the loader waits, alive). Mid-install, a host silent
+  * for 2 s (ldr_screen_tick, ldr_screen_heard: a cable that dropped, a host gone) turns the lines to "USB LOST",
+- * "RECONNECT THE CABLE", "DO NOT POWER OFF" (a paused install is not a safe one to cut), the bar and the percentage
++ * "RECONNECT THE CABLE", "DO NOT POWER OFF" (a paused install is not a safe one to cut), the mark and the percentage
+  * kept; the host's next frame turns them back (the loader resumes: what is written is skipped). At the end
+  * (ldr_screen_done): "DONE", "RESTARTING", the only lines without the power warning. Drawn only when something
+  * changes: a state, a bar pixel, a percent, a sweep step (before the install only). The panel gets the FM-1 panel's
+@@ -15,18 +16,24 @@
+ #endif
+ #include "../boards/fm1/fm1_lcd_init.h"
+ 
+-#define SCR_BG 0xFFBDu                              /* #faf4e8 cream */
+-#define SCR_FG 0x49C5u                              /* #48392f brown */
+-#define SCR_BAR 0xBA43u                             /* #b84a1e coral */
+-#define SCR_TRACK 0xEEF9u                           /* #e8dcc8, the empty bar */
+-#define SCR_BIG_Y 60u
+-#define SCR_SMALL_Y 94u
+-#define SCR_POWER_Y 114u
+-#define SCR_BAR_X 30u
+-#define SCR_BAR_Y 150u
+-#define SCR_BAR_W 180u
+-#define SCR_BAR_H 12u
+-#define SCR_PC_Y 172u
++#define SCR_BG 0x0000u
++#define SCR_FG 0xFFFFu
++#define SCR_BAR 0xFA43u                             /* #ff4a1c, the phone */
++#define SCR_STEM 0xE7E0u                            /* #e6ff00, the FM-1 */
++#define SCR_TRACK 0x2104u                           /* what is still to come */
++#define SCR_BAR_X 60u
++#define SCR_BAR_Y 12u
++#define SCR_BAR_W 120u
++#define SCR_BAR_H 50u
++#define SCR_STEM_X 95u
++#define SCR_STEM_Y 68u
++#define SCR_STEM_W 50u
++#define SCR_STEM_H 64u
++#define SCR_STEPS (SCR_STEM_H + SCR_BAR_W)          /* the lower block's rows, then the upper one's columns */
++#define SCR_BIG_Y 144u
++#define SCR_SMALL_Y 174u
++#define SCR_POWER_Y 194u
++#define SCR_PC_Y 218u
+ #define SCR_ROWS 21u                                /* the tallest line: 5x7 glyphs at 3x */
+ #define SCR_LOST_POLLS 4000u                        /* 2 s of loader.c's 0.5 ms USB polls without a frame */
+ #define SCR_SWEEP_POLLS 200u                        /* a sweep step every 100 ms of polls, before the install */
+@@ -35,7 +42,7 @@
+ 
+ static uint16_t scr_strip[240u * SCR_ROWS];         /* one line of text, byte-swapped (the panel takes MSB first) */
+ static uint8_t scr_small[14];                      /* 14: a gamma curve (fm1_lcd_init.h) */
+-static uint32_t scr_shown;                          /* bar pixels drawn */
++static uint32_t scr_shown;                          /* steps of the mark drawn */
+ static uint32_t scr_pc;                             /* the percentage drawn */
+ static uint32_t scr_quiet;                          /* polls since the host's last frame */
+ static uint32_t scr_wait, scr_sweep;                /* polls waiting; the sweep's x in the bar + 1 (0: none) */
+@@ -158,7 +165,19 @@ static void scr_lines(const char *big, const char *small, uint32_t warn)
+     scr_text(SCR_POWER_Y, warn ? "DO NOT POWER OFF" : "", 2, 19);
+ }
+ 
+-/* the waiting sweep: a piece of the empty bar, one step on */
++/* steps from .. to - 1 of the mark, filled */
++static void scr_mark(uint32_t from, uint32_t to)
++{
++    uint32_t low = to < SCR_STEM_H ? to : SCR_STEM_H;
++    if (from < low)
++        scr_fill(SCR_STEM_X, SCR_STEM_Y + SCR_STEM_H - low, SCR_STEM_W, low - from, SCR_STEM);
++    if (from < SCR_STEM_H)
++        from = SCR_STEM_H;
++    if (from < to)
++        scr_fill(SCR_BAR_X + from - SCR_STEM_H, SCR_BAR_Y, to - from, SCR_BAR_H, SCR_BAR);
++}
++
++/* the waiting sweep: a piece of the empty upper block, one step on */
+ static void scr_sweep_step(void)
+ {
+     if (scr_sweep)
+@@ -200,12 +219,13 @@ static void ldr_screen_init(void)
+     scr_fill(0, 0, 240, 240, SCR_BG);
+     scr_lines("UPDATING", "DO NOT UNPLUG", 1);
+     scr_fill(SCR_BAR_X, SCR_BAR_Y, SCR_BAR_W, SCR_BAR_H, SCR_TRACK);
++    scr_fill(SCR_STEM_X, SCR_STEM_Y, SCR_STEM_W, SCR_STEM_H, SCR_TRACK);
+     scr_percent(0);
+     scr_cmd(0x29);                                  /* DISPON */
+     scr_on = 1;
+ }
+ 
+-/* the bar and the percentage only grow: a resumed install starts below what is shown and keeps it */
++/* the mark and the percentage only grow: a resumed install starts below what is shown and keeps it */
+ static void ldr_screen_progress(uint32_t done, uint32_t total)
+ {
+     uint32_t px, pc;
+@@ -214,10 +234,10 @@ static void ldr_screen_progress(uint32_t done, uint32_t total)
+     if (!scr_armed && scr_sweep)                    /* the install starts: the sweep goes */
+         scr_fill(SCR_BAR_X + scr_sweep - 1u, SCR_BAR_Y, SCR_SWEEP_W, SCR_BAR_H, SCR_TRACK);
+     scr_armed = 1;
+-    px = done >= total ? SCR_BAR_W : done * SCR_BAR_W / total;     /* < 2^32: total <= 2 MiB */
++    px = done >= total ? SCR_STEPS : done * SCR_STEPS / total;     /* < 2^32: total <= 2 MiB */
+     pc = done >= total ? 100u : done * 100u / total;
+     if (px > scr_shown) {
+-        scr_fill(SCR_BAR_X + scr_shown, SCR_BAR_Y, px - scr_shown, SCR_BAR_H, SCR_BAR);
++        scr_mark(scr_shown, px);
+         scr_shown = px;
+     }
+     if (pc > scr_pc) {
+diff --git a/tests/ldr_screen_test.c b/tests/ldr_screen_test.c
+index 19e4001..556f473 100644
+--- a/tests/ldr_screen_test.c
++++ b/tests/ldr_screen_test.c
+@@ -57,7 +57,7 @@ static int fails;
+ #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); \
+                                        printf("\n"); } } while (0)
+ 
+-/* the band [y, y + 7 * scale) is exactly s, centred, on the cream: every other pixel of the 240 columns the background */
++/* the band [y, y + 7 * scale) is exactly s, centred, on the ground: every other pixel of the 240 columns the background */
+ static int line_is(uint32_t y, const char *s, uint32_t scale)
+ {
+     uint32_t len = (uint32_t)strlen(s), w = len ? len * 6u * scale - scale : 0, x0 = (240u - w) / 2u, x, r, i, f;
+@@ -90,9 +90,11 @@ static int line_is(uint32_t y, const char *s, uint32_t scale)
+     return 1;
+ }
+ 
+-static uint32_t bar_px(void)                        /* the bar's filled pixels, its middle row */
++static uint32_t bar_px(void)                        /* the mark's filled steps: the lower block's rows, the upper one's columns */
+ {
+     uint32_t x, n = 0;
++    for (x = 0; x < 240u; x++)
++        n += frame[x][SCR_STEM_X + SCR_STEM_W / 2u] == SCR_STEM;
+     for (x = 0; x < 240u; x++)
+         n += frame[SCR_BAR_Y + SCR_BAR_H / 2u][x] == SCR_BAR;
+     return n;
+@@ -174,7 +176,7 @@ int main(void)
+     CHECK(sent == 0, "%u bytes sent: the sweep after the install started", sent);
+     ldr_screen_heard();
+     ldr_screen_progress(42, 100);
+-    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_BAR_W / 100u, __LINE__);
++    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_STEPS / 100u, __LINE__);
+     sent = 0;
+     ldr_screen_progress(42, 100);                   /* the same: nothing sent */
+     ldr_screen_progress(4201, 10000);               /* the same percentage and bar */
+@@ -186,44 +188,44 @@ int main(void)
+         ldr_screen_heard();
+     }
+     CHECK(sent == 0, "%u bytes sent while the host talks", sent);
+-    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_BAR_W / 100u, __LINE__);
++    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_STEPS / 100u, __LINE__);
+ 
+     /* the host goes silent: lost after 2 s of polls, not one poll before */
+     ticks(SCR_LOST_POLLS - 1u);
+     CHECK(sent == 0, "%u bytes sent before 2 s of silence", sent);
+-    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_BAR_W / 100u, __LINE__);
++    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_STEPS / 100u, __LINE__);
+     ticks(1);
+-    screen("USB LOST", "RECONNECT THE CABLE", "42%", 42u * SCR_BAR_W / 100u, __LINE__);
++    screen("USB LOST", "RECONNECT THE CABLE", "42%", 42u * SCR_STEPS / 100u, __LINE__);
+     sent = 0;
+     ticks(10u * SCR_LOST_POLLS);                    /* drawn once */
+     CHECK(sent == 0, "%u bytes sent while lost", sent);
+ 
+     /* the host again (the session failed: it starts over, the loader skips what is written): back, the fill kept */
+     ldr_screen_heard();
+-    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_BAR_W / 100u, __LINE__);
++    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_STEPS / 100u, __LINE__);
+     sent = 0;
+     ldr_screen_heard();
+     CHECK(sent == 0, "%u bytes sent for a second frame", sent);
+     ldr_screen_progress(0, 1);
+     ldr_screen_progress(10, 100);                   /* the new session's first steps: below what is shown */
+     CHECK(sent == 0, "%u bytes sent for a smaller step", sent);
+-    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_BAR_W / 100u, __LINE__);
++    screen("UPDATING", "DO NOT UNPLUG", "42%", 42u * SCR_STEPS / 100u, __LINE__);
+     ldr_screen_progress(99, 100);
+-    screen("UPDATING", "DO NOT UNPLUG", "99%", 99u * SCR_BAR_W / 100u, __LINE__);
++    screen("UPDATING", "DO NOT UNPLUG", "99%", 99u * SCR_STEPS / 100u, __LINE__);
+ 
+     /* lost again, then the end */
+     ticks(SCR_LOST_POLLS);
+-    screen("USB LOST", "RECONNECT THE CABLE", "99%", 99u * SCR_BAR_W / 100u, __LINE__);
++    screen("USB LOST", "RECONNECT THE CABLE", "99%", 99u * SCR_STEPS / 100u, __LINE__);
+     ldr_screen_heard();
+     ldr_screen_progress(100, 100);
+-    screen("UPDATING", "DO NOT UNPLUG", "100%", SCR_BAR_W, __LINE__);
++    screen("UPDATING", "DO NOT UNPLUG", "100%", SCR_STEPS, __LINE__);
+     ldr_screen_done();
+-    screen("DONE", "RESTARTING", "100%", SCR_BAR_W, __LINE__);
++    screen("DONE", "RESTARTING", "100%", SCR_STEPS, __LINE__);
+     sent = 0;
+     ticks(3 * SCR_LOST_POLLS);                      /* done: the host may go */
+     ldr_screen_heard();
+     CHECK(sent == 0, "%u bytes sent after done", sent);
+-    screen("DONE", "RESTARTING", "100%", SCR_BAR_W, __LINE__);
++    screen("DONE", "RESTARTING", "100%", SCR_STEPS, __LINE__);
+ 
+     /* every percentage reads back */
+     for (i = 0; i <= 100u; i++) {
+@@ -240,7 +242,7 @@ int main(void)
+     ldr_screen_progress(0, 1);
+     ldr_screen_progress(7, 10);
+     ldr_screen_done();
+-    screen("DONE", "RESTARTING", "100%", SCR_BAR_W, __LINE__);
++    screen("DONE", "RESTARTING", "100%", SCR_STEPS, __LINE__);
+ 
+     /* the fast install's calls (loader/ldr_core.c ldr_fast): the table read (its bytes), then every app sector, kept or
+      * written, one step: the bar and the percentage move from 0 over the sectors compared, from the first one */
+@@ -257,7 +259,7 @@ int main(void)
+             char want[8];
+             ldr_screen_progress(done, total);
+             snprintf(want, sizeof want, "%u%%", pc);
+-            if (!line_is(SCR_PC_Y, want, 2) || bar_px() != (k == app >> 12 ? SCR_BAR_W : done * SCR_BAR_W / total)) {
++            if (!line_is(SCR_PC_Y, want, 2) || bar_px() != (k == app >> 12 ? SCR_STEPS : done * SCR_STEPS / total)) {
+                 CHECK(0, "fast install, sector %u: not %s / its bar", k, want);
+                 break;
+             }
+@@ -265,7 +267,7 @@ int main(void)
+             last_pc = pc;
+         }
+         CHECK(moved >= 95u, "the percentage moved %u times over the sectors", moved);
+-        screen("UPDATING", "DO NOT UNPLUG", "100%", SCR_BAR_W, __LINE__);
++        screen("UPDATING", "DO NOT UNPLUG", "100%", SCR_STEPS, __LINE__);
+     }
+ 
+     printf("%s: ldr_screen_test\n", fails ? "FAIL" : "ok");
