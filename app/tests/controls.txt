@@ -1,4 +1,4 @@
-# Lights, pressure, the MIDI jack, MASTER and the screen's brightness; run as basic.txt is.
+# Lights, the keys' velocity, the MIDI jack, MASTER and the screen's brightness; run as basic.txt is.
 
 wait 1000
 ble connect
@@ -46,14 +46,14 @@ expect light11 89
 midi BLE BF 00 00
 
 midi BLE BF 00 00
-# the hardest held key's pressure, and none once it is let go
+# a key plays at velocity 100, however hard it is pressed
 out
-key 3 down 100 60
-wait 700
-expect_out BLE D0 4C
+key 3 down 20 60
+wait 100
+expect_out BLE 90 38 64
 key 3 up
 wait 100
-expect_out BLE D0 00
+expect_out BLE 80 38 00
 
 midi BLE BF 00 00
 

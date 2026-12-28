@@ -8,10 +8,10 @@
 #define APP_NAME "TANDEM"
 #define APP_SPLASH                       /* the start screen is the app's */
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
-#define APP_TOUCH                        /* velocity and pressure from the keys (lib/touch.h) */
 #define APP_BLE_AT_BOOT 1                /* the phone is half of the instrument: Bluetooth always on */
 #define APP_BLE_STORE                    /* the app makes Bluetooth's address, for the code in the FM-1's name */
 #define APP_RESTART
+#define APP_CANVAS_PX (2u * 240u * 240u) /* two whole pictures: one goes out while the next is drawn (draw.h) */
 /* The link's interval, in 1.25 ms: 15 ms, the fastest an iPhone gives an app, and it refuses a timeout under 2 s
  * (in 10 ms) whatever the interval. Refused, any it gives up to 30 ms */
 #define BLE_CONN_MIN 12u

@@ -51,39 +51,11 @@ midi BLE BF 00 01
 wait 50
 expect heard 1
 
-# the grid: track 2 selected and playing, 1 playing, 3 and 4 with clips, 5 muted, 6 to 8 empty; select is on and a recording runs
+# what the phone says is shown; the lights
 midi BLE BF 01 01
 midi BLE BF 02 01
-midi BLE BF 05 02
-midi BLE BF 06 03
-midi BLE BF 18 02
-midi BLE BF 19 02
-midi BLE BF 1A 01
-midi BLE BF 1B 01
-midi BLE BF 1C 03
-midi BLE BF 14 01
-midi BLE BF 15 01
-midi BLE BF 16 01
-midi BLE BF 17 01
-midi BLE BF 10 28
-midi BLE BF 11 00
-midi BLE BF 12 7F
-midi BLE BF 13 40
 text 1 bass
-text 2 select
-text 3 cutoff
-text 4 reso
-text 5 drive
-text 6 glide
-text 7 31 %
-text 8 0 %
-text 9 100 %
-text 10 50 %
-text 11 1-4
-text 12 4
-text 13 120.0
-text 14 rubber sub
-text 15 macros
+text 7 31
 midi BLE 9F 35 01
 midi BLE 9F 37 02
 midi BLE 9E 0B 02
@@ -92,11 +64,9 @@ midi BLE 9E 06 01
 wait 50
 expect heard 1
 expect phone1 1
-expect phone16 40
+expect_text 7 31
 leds
-shot grid-moving.png
-wait 400
-shot grid.png
+shot first.png
 
 # no more hellos while the phone is there
 out
@@ -117,77 +87,14 @@ wait 50
 expect_out BLE BF 3D 07
 
 # a text without its end is not shown
-midi BLE BE 02 00
+midi BLE BE 01 00
 midi BLE EE 4B 45
 wait 50
-expect_text 2 select
+expect_text 1 bass
 midi BLE EE 59 53
-midi BLE BE 7F 02
+midi BLE BE 7F 01
 wait 50
-expect_text 2 KEYS
-
-# the track page: pan, which grows from the middle, a recording armed
-midi BLE BF 01 02
-midi BLE BF 02 02
-midi BLE BF 05 01
-midi BLE BF 14 02
-midi BLE BF 16 02
-midi BLE BF 17 02
-midi BLE BF 10 28
-midi BLE BF 12 40
-midi BLE BF 13 7F
-text 2 edit
-text 1 keys 2
-text 3 pan
-text 5 detune
-text 6 tilt
-text 7 L 37
-text 8 -12.4 dB
-text 9 0 ct
-text 10 +12.0 dB
-text 12 16
-text 14 glass keys
-text 15 ratio
-wait 50
-expect_text 14 glass keys
-shot track-moving.png
-wait 400
-shot track.png
-
-# the clip page: two knobs only, a name too wide for the large letters; the text of a mode that is only what the keys play is not shown
-midi BLE BF 01 03
-midi BLE BF 02 03
-midi BLE BF 05 00
-midi BLE BF 14 01
-midi BLE BF 16 00
-midi BLE BF 17 00
-text 1 clip 3
-text 2 pads
-text 3 start
-text 4 WAVEFORM
-text 7 1.2.250
-text 8 127
-text 12 --
-text 14 straight 8
-text 15
-wait 50
-shot clip-moving.png
-wait 400
-shot clip.png
-
-# the projects: no knobs
-midi BLE BF 02 08
-midi BLE BF 14 00
-midi BLE BF 15 00
-midi BLE BF 1B 03
-text 1 projects
-text 2 keys
-text 12 4
-text 14
-wait 50
-shot projects-moving.png
-wait 400
-shot projects.png
+expect_text 1 KEYS
 
 # the app died, but its phone keeps the link up: after 2.5 seconds of silence the FM-1 waits, and says hello again
 out

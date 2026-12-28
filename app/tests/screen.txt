@@ -1,170 +1,357 @@
-# The info screen: one track, all 8, the modes, the longest texts, and the name PRESET or ALGO came to standing large over
-# the knobs; run as basic.txt is.
+# The screen: inside an instrument with its tracks, beside the grid without, what moves, a recording, and the longest texts;
+# run as basic.txt is.
 
 wait 1000
 ble connect
 wait 400
 midi BLE BF 00 01
 
-# a new project: one empty track
-midi BLE BF 14 01
-midi BLE BF 15 01
-midi BLE BF 16 01
-midi BLE BF 17 01
-midi BLE BF 10 40
-midi BLE BF 11 20
-midi BLE BF 12 60
-midi BLE BF 13 08
-midi BLE BF 19 04
-midi BLE BF 1A 04
-midi BLE BF 1B 04
-midi BLE BF 1C 04
-midi BLE BF 1D 04
-midi BLE BF 1E 04
-midi BLE BF 1F 04
-text 1 track 1
-text 2 keys
-text 3 cutoff
-text 4 reso
-text 5 attack
-text 6 space
-text 7 50 %
-text 8 25 %
-text 9 75 %
-text 10 6 %
-text 11 1-4
-text 13 120.0
-text 14 init
-text 15 macros
-wait 500
-expect phone25 4
-expect large 0
-shot one-track.png
-
-# all 8, playing; 3 and 6 muted; the third column of beats
-midi BLE BF 01 04
-midi BLE BF 02 04
+# a sound's 4 values on track 3; 5 muted, 7 empty and orange as 1 is, no 8
+midi BLE BF 01 02
+midi BLE BF 02 02
 midi BLE BF 06 03
-midi BLE BF 18 02
-midi BLE BF 19 02
-midi BLE BF 1A 03
-midi BLE BF 1B 01
-midi BLE BF 1C 02
-midi BLE BF 1D 03
-midi BLE BF 1E 02
+midi BLE BF 08 02
+midi BLE BF 09 01
+midi BLE BF 0A 02
+midi BLE BF 0B 01
+midi BLE BF 0C 03
+midi BLE BF 0D 02
+midi BLE BF 0E 00
+midi BLE BF 0F 04
+midi BLE BF 10 00
+midi BLE BF 11 01
+midi BLE BF 12 02
+midi BLE BF 13 03
+midi BLE BF 14 04
+midi BLE BF 15 05
+midi BLE BF 16 00
+midi BLE BF 17 07
+text 1 REESE
+text 7 2.35
+text 8 45
+text 9 30
+text 10 50
+text 11 kHz
+text 12 %
+text 13 %
+text 14 %
+text 15 120.0
+
+midi BLE BF 20 01
+midi BLE BF 1C 50
+midi BLE BF 21 01
+midi BLE BF 1D 39
+midi BLE BF 22 01
+midi BLE BF 1E 26
+midi BLE BF 23 01
+midi BLE BF 1F 40
+wait 100
+expect phone1 2
+shot wave.png
+
+# an LFO in time, and words
+midi BLE BF 01 00
+midi BLE BF 02 00
+text 1 EMBER
+text 7 1/16T
+text 8 +12
+text 9 -100
+text 10 0
+text 11 note
+text 12 semi
+text 13 cents
+text 14 deg
+midi BLE BF 20 13
+midi BLE BF 1C 55
+midi BLE BF 21 02
+midi BLE BF 1D 5F
+midi BLE BF 22 02
+midi BLE BF 1E 14
+midi BLE BF 23 01
 midi BLE BF 1F 00
-text 1 keys 2
-text 11 5-8
-text 13 97.5
-text 14 warm felt
 wait 400
-midi BLE BF 00 00
-shot play.png
-text 2 select
-wait 50
-shot select.png
-text 2 edit
-wait 50
-shot edit.png
-text 2 rec
-text 12 16
+shot lfo.png
+
+# the grid: the phone has the tracks, so the tempo and the battery are here; the knobs have their names
+midi BLE BF 01 08
+midi BLE BF 02 04
+text 1 TINE
+text 3 tone
+text 4 bell
+text 5 tremolo
+text 6 space
+text 7 60
+text 8 45
+text 9 25
+text 10 30
+text 11 %
+text 12 %
+text 13 %
+text 14 %
+text 15 97.5
+midi BLE BF 20 01
+midi BLE BF 1C 4C
+midi BLE BF 21 01
+midi BLE BF 1D 39
+midi BLE BF 22 01
+midi BLE BF 1E 20
+midi BLE BF 23 01
+midi BLE BF 1F 26
+midi BLE BF 1A 01
+wait 400
+shot grid.png
+text 2 16
 midi BLE BF 05 01
 wait 50
 shot rec-armed.png
+text 2 --
 midi BLE BF 05 02
-text 12 --
 wait 50
 shot rec-free.png
-midi BLE BF 05 00
-text 2 keys
-
-# a name that changes without its dial turned stays small, and so does one after SELECT
-text 14 one
-wait 50
-expect large 0
-midi BLE BF 00 00
-turn PRESET 1
-turn SELECT 1
-wait 50
-text 14 two
-wait 50
-expect large 0
-
-# PRESET turned: its name is large for a second from the last change on, then the knobs are back, with what changed under it
-turn PRESET 1
-wait 50
-text 14 warm felt
-text 7 99 %
-midi BLE BF 10 7F
-wait 50
-expect large 14
-shot preset-large.png
-wait 700
-turn PRESET 1
-wait 50
-text 14 glass
-wait 700
-midi BLE BF 00 00
-expect large 14
-wait 400
-expect large 0
-wait 300
-shot preset-over.png
-
-# ALGO the same; a knob turned has the knobs back at once
-turn ALGO 1
-wait 50
-text 15 mix
-wait 50
-expect large 15
-shot algo-large.png
-turn K1 1
-wait 50
-expect large 0
 midi BLE BF 00 00
 
-# the longest texts, as wide as they come, and as they may well be
-midi BLE BF 05 02
+# the longest texts, as wide as they come
+text 2 32
 text 1 WWWWWWWWWWWW
-text 2 select
 text 3 WWWWWWWW
 text 4 feedback
 text 5 envelope
 text 6 WAVEFORM
 text 7 WWWWWWWW
-text 8 -12.4 dB
-text 9 12000 Hz
-text 10 sidechai
-text 11 13-16
-text 12 32
-text 13 120.00
-turn PRESET 1
+text 8 -12.4
+text 9 12000
+text 10 1.2.250
+text 11 WWWWWW
+text 12 dB
+text 13 Hz
+text 14
+text 15 120.00
 wait 50
-text 14 WWWWWWWWWWWW
-text 15 WWWWWWWW
+midi BLE BF 01 07
 wait 50
-expect large 14
-shot longest-large.png
-wait 1100
-midi BLE BF 00 00
-expect large 0
-wait 300
 shot longest.png
-text 1 midnight pad
-text 14 midnight pad
-text 15 feedback
-wait 50
-midi BLE BF 00 00
-shot long.png
-turn PRESET 1
-wait 50
-text 14 hammond drum
-wait 50
-shot long-large.png
 
-# the link lost while a name is large: the waiting screen is whole, and so are the knobs once the phone is back
+# nothing under the knobs
+midi BLE BF 02 08
+midi BLE BF 01 08
+midi BLE BF 05 00
+text 1 projects
+text 3
+text 4
+text 5
+text 6
+text 7
+text 8
+text 9
+text 10
+text 11
+text 12
+text 13
+wait 50
+shot projects.png
+
+# inside a track: what comes out of it, and the curve from before a knob was turned
+
+midi BLE BF 04 01
+midi BLE BF 02 02
+text 1 REESE
+text 16 A2
+midi BLE BF 1B 44
+text 17 -6.2
+midi BLE BF 1A 04
+midi BLE BF 18 73
+midi BLE BD 00 00
+midi BLE ED 40 7B
+midi BLE ED 69 6E
+midi BLE ED 65 66
+midi BLE ED 5F 5F
+midi BLE ED 58 58
+midi BLE ED 52 51
+midi BLE ED 4B 4A
+midi BLE ED 45 43
+midi BLE ED 3E 3C
+midi BLE ED 37 35
+midi BLE ED 30 2E
+midi BLE ED 2A 28
+midi BLE ED 23 21
+midi BLE ED 1C 1A
+midi BLE ED 15 14
+midi BLE ED 0D 13
+midi BLE ED 6C 72
+midi BLE ED 6B 6A
+midi BLE ED 65 63
+midi BLE ED 5E 5C
+midi BLE ED 57 55
+midi BLE ED 51 4F
+midi BLE ED 4A 48
+midi BLE ED 43 41
+midi BLE ED 3C 3A
+midi BLE ED 35 34
+midi BLE ED 2E 2D
+midi BLE ED 27 27
+midi BLE ED 20 20
+midi BLE ED 19 1A
+midi BLE ED 11 16
+midi BLE ED 04 3F
+wait 20
+midi BLE BD 01 00
+wait 60
+expect_text 16 A2
+shot output-wave.png
+midi BLE BF 04 02
+midi BLE BF 1A 00
+text 7 2.35
+text 11 kHz
+midi BLE BF 19 01
+midi BLE BF 18 7F
+midi BLE BD 00 00
+midi BLE ED 4F 55
+midi BLE ED 5E 5A
+midi BLE ED 50 51
+midi BLE ED 5C 5D
+midi BLE ED 53 4F
+midi BLE ED 58 5E
+midi BLE ED 58 4F
+midi BLE ED 53 5D
+midi BLE ED 5C 51
+midi BLE ED 50 5A
+midi BLE ED 5F 57
+midi BLE ED 52 5C
+midi BLE ED 69 6A
+midi BLE ED 65 6B
+midi BLE ED 78 77
+midi BLE ED 68 5D
+midi BLE ED 5F 5E
+midi BLE ED 51 44
+midi BLE ED 45 4C
+midi BLE ED 48 3B
+midi BLE ED 37 3F
+midi BLE ED 42 36
+midi BLE ED 2E 3C
+midi BLE ED 3A 37
+midi BLE ED 35 33
+midi BLE ED 31 2F
+midi BLE ED 2D 2B
+midi BLE ED 29 27
+midi BLE ED 25 22
+midi BLE ED 20 1E
+midi BLE ED 1C 1A
+midi BLE ED 18 16
+wait 20
+midi BLE BD 01 01
+midi BLE BD 00 00
+midi BLE ED 4F 55
+midi BLE ED 5E 5A
+midi BLE ED 50 51
+midi BLE ED 5C 5D
+midi BLE ED 53 4F
+midi BLE ED 58 5E
+midi BLE ED 58 4F
+midi BLE ED 53 5D
+midi BLE ED 5C 51
+midi BLE ED 50 5A
+midi BLE ED 5E 55
+midi BLE ED 4F 55
+midi BLE ED 5E 5A
+midi BLE ED 50 51
+midi BLE ED 5C 5D
+midi BLE ED 53 4F
+midi BLE ED 58 60
+midi BLE ED 5A 54
+midi BLE ED 5C 6A
+midi BLE ED 6E 68
+midi BLE ED 6B 76
+midi BLE ED 76 68
+midi BLE ED 5A 62
+midi BLE ED 5C 56
+midi BLE ED 52 4F
+midi BLE ED 4C 4A
+midi BLE ED 47 45
+midi BLE ED 43 41
+midi BLE ED 3F 3D
+midi BLE ED 3B 39
+midi BLE ED 37 34
+midi BLE ED 32 30
+wait 20
+midi BLE BD 01 00
+wait 60
+shot output-spectrum.png
+midi BLE BF 04 03
+midi BLE BF 1A 04
+midi BLE BF 19 06
+midi BLE BF 18 40
+text 16
+text 17 -28
+midi BLE BD 00 00
+midi BLE ED 78 71
+midi BLE ED 6A 63
+midi BLE ED 5C 55
+midi BLE ED 4E 47
+midi BLE ED 40 39
+midi BLE ED 32 2B
+midi BLE ED 24 1D
+midi BLE ED 16 0F
+midi BLE ED 76 6F
+midi BLE ED 68 61
+midi BLE ED 5A 53
+midi BLE ED 4C 45
+midi BLE ED 3E 37
+midi BLE ED 30 29
+midi BLE ED 22 1B
+midi BLE ED 14 0D
+midi BLE ED 74 6D
+midi BLE ED 66 5F
+midi BLE ED 58 51
+midi BLE ED 4A 43
+midi BLE ED 3C 35
+midi BLE ED 2E 27
+midi BLE ED 20 19
+midi BLE ED 12 0B
+midi BLE ED 72 6B
+midi BLE ED 64 5D
+midi BLE ED 56 4F
+midi BLE ED 48 41
+midi BLE ED 3A 33
+midi BLE ED 2C 25
+midi BLE ED 1E 17
+midi BLE ED 10 78
+wait 20
+midi BLE BD 01 00
+wait 60
+shot output-loudness.png
+
+# and back to the knobs
+midi BLE BF 04 00
+wait 60
+shot output-left.png
+
+# EDIT: the notes that come in, one held, one let go, one on a channel of another track; then a knob turned
+midi BLE BF 04 04
+midi BLE BF 1A 04
+midi BLE BF 20 11
+midi BLE BF 1C 19
+wait 50
+shot input-empty.png
+midi BLE AD 10 60
+midi BLE 9D 3C 60
+wait 500
+midi BLE 9D 3C 00
+midi BLE AD 03 30
+midi BLE 9D 43 30
+wait 200
+midi BLE AD 07 50
+wait 50
+shot input.png
+midi BLE BF 21 02
+midi BLE BF 1D 52
+midi BLE BF 1A 01
+text 8 +7
+text 12 semi
+wait 200
+shot input-turned.png
+
+# the link lost: the waiting screen is whole, and so is the other once the phone is back
 ble disconnect
 wait 50
 expect heard 0
-expect large 0
-shot large-lost.png
+shot lost.png

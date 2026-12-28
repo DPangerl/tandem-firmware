@@ -6,12 +6,12 @@ index deba7d8..0c81608 100755
                 ("M", "BarlowSemiCondensed-SemiBold.ttf", 23, 1, False, 32, 95),
                 ("L", "BarlowSemiCondensed-Bold.ttf", 31, 1, False, 32, 95)],    # capitals and digits, as the others
                                                                                    # (the splash, the panel: 14 KB less)
-+    "tandem": [("T", "IBMPlexMono-Medium.ttf", 9, 1, False, 32, 95),
-+               ("XS", "IBMPlexMono-Medium.ttf", 11, 1, False, 32, 126),
-+               ("S", "BarlowSemiCondensed-Medium.ttf", 15, 1, False, 32, 126),
-+               ("B", "BarlowCondensed-ExtraBold.ttf", 18, 1, False, 32, 126),
-+               ("M", "BarlowCondensed-Black.ttf", 25, 1, False, 32, 126),
-+               ("L", "BarlowCondensed-Black.ttf", 37, 1, False, 32, 95)],
++    "tandem": [("T", "B612-Bold.ttf", 9, 1, False, 32, 95),
++               ("XS", "B612-Bold.ttf", 11, 1, False, 32, 126),
++               ("S", "B612-Regular.ttf", 14, 1, False, 32, 126),
++               ("B", "B612-Bold.ttf", 15, 1, False, 32, 126),
++               ("M", "B612-Bold.ttf", 20, 1, False, 32, 126),
++               ("L", "B612-Bold.ttf", 26, 1, False, 32, 126)],
      "inter": [("T", "Inter[opsz,wght].ttf@wght=600", 9, 1, False, 32, 95),
                ("XS", "Inter[opsz,wght].ttf@wght=600", 11, 1, False, 32, 126),
                ("S", "Inter[opsz,wght].ttf@wght=500", 14, 1, False, 32, 126),

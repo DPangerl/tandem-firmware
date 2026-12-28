@@ -1,0 +1,14 @@
+diff --git a/boards/fm1/fm1_lcd_hw.h b/boards/fm1/fm1_lcd_hw.h
+index ca51ccd..2c40f37 100644
+--- a/boards/fm1/fm1_lcd_hw.h
++++ b/boards/fm1/fm1_lcd_hw.h
+@@ -76,6 +76,9 @@ static int fm1_lcd_wait(void)
+     return rc;
+ }
+ 
++/* the running transfer is through: fm1_lcd_wait would not wait */
++FM1_INLINE int fm1_lcd_idle(void) { return (FM1_LCD_SPI_CON & 0x8000u) != 0; }
++
+ FM1_INLINE void fm1_lcd_spi_off(void) { FM1_LCD_SPI_CON &= ~1u; }
+ 
+ FM1_INLINE void fm1_lcd_deselect(void) { FM1_LCD_PC_OUT |= FM1_LCD_CS; }
