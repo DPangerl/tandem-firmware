@@ -219,20 +219,3 @@ static void behind(float x0, float y0, float x1, float y1, uint16_t c)
         }
     }
 }
-
-/* the surface of what is a button on the phone: fine lines in a frame with cut corners */
-static void surface(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t lines, uint16_t frame)
-{
-    float l = (float)x, r = (float)(x + w - 1), t = (float)y, b = (float)(y + h - 1), cut = 4.0f;
-    int32_t i;
-    for (i = 2; i < h - 1; i += 3)
-        cv_rect(x + 2, y + i, w - 4, 1, lines);
-    line(l + cut, t, r - cut, t, 1.0f, frame);
-    line(r - cut, t, r, t + cut, 1.0f, frame);
-    line(r, t + cut, r, b - cut, 1.0f, frame);
-    line(r, b - cut, r - cut, b, 1.0f, frame);
-    line(r - cut, b, l + cut, b, 1.0f, frame);
-    line(l + cut, b, l, b - cut, 1.0f, frame);
-    line(l, b - cut, l, t + cut, 1.0f, frame);
-    line(l, t + cut, l + cut, t, 1.0f, frame);
-}

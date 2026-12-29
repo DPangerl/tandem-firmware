@@ -1,19 +1,17 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Daniel Pangerl */
-/* What the screen shows once the phone is there, drawn anew for every frame in which something moves: the selected track
- * with its 4 knobs, or, while the phone is inside the track, what comes out of it. In the phone's look: thin smooth lines on
- * black that each measure something, the strong one what is now. */
+/* What the screen shows once the phone is there, drawn anew for every frame in which something moves: one picture, the one worth most
+ * beside what the phone has. In the phone's look: smooth lines on black that each measure something, the strong one what is now. */
 #pragma once
 
 #define EDGE 6
 #define WIDE 228
-#define COLUMN 57                            /* a knob's */
 #define ROW_MS 90u                           /* between two of them */
 #define STEP_MS 62.5f                        /* a point of the loudness */
+#define NOTE_MS 1500u                        /* a note can still be read so long after it */
 
 static uint32_t view(void) { return ui.shown.cc[CC_VIEW]; }
-static uint16_t color_of(uint32_t cc) { return COLORS[ui.shown.cc[cc] > NTRACKS ? NTRACKS : ui.shown.cc[cc]]; }
-static uint16_t color(void) { return color_of(CC_COLOR); }
+static uint16_t color(void) { return COLORS[ui.shown.cc[CC_COLOR] > 8u ? 8u : ui.shown.cc[CC_COLOR]]; }
 static uint16_t dim(float a) { return mixed(C_BLACK, color(), a); }
 static uint8_t rest_point(void) { return view() == VIEW_SPECTRUM || view() == VIEW_LOUDNESS ? 0u : 64u; }
 
@@ -46,14 +44,14 @@ static void move(void)
     motion.at = now;
     for (i = 0; i < POINTS; i++) {
         float to = (float)(ui.shown.has_curve[C_NOW] ? ui.shown.curve[C_NOW][i] : rest_point());
-        if (view() == VIEW_LOUDNESS)
-            motion.curve[i] = to;            /* it moves on by itself */
+        if (view() == VIEW_LOUDNESS || view() == VIEW_LENS)
+            motion.curve[i] = to;            /* it moves on by itself, or with the hand */
         else
             moves |= ease(&motion.curve[i], to, passed, 60.0f, 0.4f);
     }
     if (view() == VIEW_LOUDNESS) {
         moves |= ui.shown.has_curve[C_NOW];
-    } else {
+    } else if (view() <= VIEW_SPECTRUM || view() == VIEW_TUNER) {
         while (now - motion.row_at >= ROW_MS) {
             motion.row_at = now - motion.row_at > 4u * ROW_MS ? now : motion.row_at + ROW_MS;
             for (k = ROWS; k > 0; k--)
@@ -82,6 +80,15 @@ static void move(void)
         moves |= ease(&motion.hold, motion.level, passed, 300.0f, 0.3f);
     }
     moves |= ease(&motion.cents, (float)ui.shown.cc[CC_CENTS] - 64.0f, passed, 90.0f, 0.2f);
+    moves |= ease(&motion.place, (float)ui.shown.cc[CC_PLACE] / 127.0f, passed, 80.0f, 0.001f);
+    if (ui.shown.text[T_NOTE][0]) {
+        memcpy(motion.note, ui.shown.text[T_NOTE], sizeof motion.note);
+        motion.note_at = now;
+    } else if (motion.note[0]) {
+        moves = 1;
+        if (now - motion.note_at > NOTE_MS)
+            motion.note[0] = 0;
+    }
     motion.moves |= (uint8_t)(moves || ui.shown.cc[CC_WARN] != 0u);
 }
 
@@ -117,82 +124,33 @@ static void centred(int32_t x, int32_t foot, const felucca_font_t *f, const char
     cv_text(x - text_w(f, s) / 2, foot - f->h, f, s, c);
 }
 
-/* ---- on top */
-
-#define TOP_Y 5
-#define TOP_H 23
-#define BOX_STEP 28.6f                       /* from a track to the next */
-#define BOX_W 28
-#define BATTERY_W 17
-#define REC_W 58
-
-/* the selected one filled, those that play bright, a muted one struck out. The bar's beats run under what plays */
-static void draw_tracks(void)
-{
-    uint32_t i, beat = ui.shown.cc[CC_BEAT];
-    for (i = 0; i < NTRACKS; i++) {
-        uint32_t state = ui.shown.cc[CC_BOX + i], on = i == ui.shown.cc[CC_TRACK];
-        int32_t x = EDGE + (int32_t)((float)i * BOX_STEP);
-        uint16_t tint = color_of(CC_TINT + i), ink = on ? C_BLACK : mixed(C_BLACK, tint, state == BOX_PLAYING ? 1.0f : 0.5f);
-        char t[2] = {(char)('1' + i), 0};
-        if (state == BOX_NONE)
-            continue;
-        if (on)
-            cv_rect(x, TOP_Y, BOX_W, TOP_H, tint);
-        cv_text(x + (BOX_W - text_w(&FONT_B, t)) / 2, TOP_Y + (TOP_H - 3 - FONT_B.h) / 2, &FONT_B, t, ink);
-        if (state == BOX_PLAYING && beat)
-            cv_rect(x + 2 + ((int32_t)beat - 1) * 6, TOP_Y + TOP_H - 4, 6, 2, ink);
-        else if (state == BOX_MUTED)
-            line((float)(x + 4), (float)(TOP_Y + TOP_H - 6), (float)(x + BOX_W - 5), (float)(TOP_Y + 3), 1.4f, ink);
-    }
-}
-
-/* three blocks in a frame, red when the last one is gone; all of them on the cable */
+/* three blocks in a frame, red when the last one is gone */
 static void draw_battery(int32_t x, int32_t y)
 {
     uint16_t c = ui.battery ? C_LABEL : C_REC;
-    int32_t i;
-    if (ui.battery < 0)
-        return;
     cv_rect(x, y, 15, 9, c);
     cv_rect(x + 1, y + 1, 13, 7, C_BLACK);
     cv_rect(x + 15, y + 3, 2, 3, c);
-    for (i = 0; i < 3 && i < ui.battery; i++)
-        cv_rect(x + 2 + i * 4, y + 2, 3, 5, c);
+    if (ui.battery)
+        cv_rect(x + 2, y + 2, 3, 5, c);
 }
 
+/* the patch and the tempo, and the battery once it is low */
 static void draw_top(void)
 {
-    const char *tempo = ui.shown.text[T_TEMPO];
-    if (ui.shown.cc[CC_TRACK] < NTRACKS) {
-        draw_tracks();
-        return;
+    const char *title = name_text(ui.shown.text[T_TITLE]), *tempo = ui.shown.text[T_TEMPO];
+    int32_t right = EDGE + WIDE;
+    if (*tempo) {
+        right -= text_w(&FONT_B, tempo);
+        cv_text(right, 6, &FONT_B, tempo, C_LABEL);
+        right -= 8;
     }
-    if (*tempo)
-        cv_text(cv_text(EDGE, TOP_Y + (TOP_H - FONT_B.h) / 2, &FONT_B, tempo, C_WHITE) + 5, TOP_Y + (TOP_H - FONT_XS.h) / 2, &FONT_XS, "bpm", C_LABEL);
-    draw_battery(EDGE + WIDE - BATTERY_W, TOP_Y + 7);
-}
-
-/* the patch, and a recording with the length it gets: a frame while armed, filled and breathing while it runs */
-static void draw_title(int32_t y)
-{
-    const char *title = name_text(ui.shown.text[T_TITLE]), *length = ui.shown.text[T_LENGTH];
-    uint32_t rec = ui.shown.cc[CC_REC];
-    const felucca_font_t *f = fitting(&FONT_L, title, rec ? WIDE - REC_W - 6 : WIDE);
-    cv_text(EDGE, y + (32 - f->h) / 2, f, title, C_WHITE);
-    if (rec) {
-        int32_t has_length = *length >= '0' && *length <= '9', x = EDGE + WIDE - REC_W,
-                w = text_w(&FONT_B, "REC") + (has_length ? 5 + text_w(&FONT_B, length) : 0);
-        uint16_t ink = rec > 1u ? C_BLACK : C_REC;
-        if (rec > 1u)
-            cv_rect(x, y + 5, REC_W, 22, mixed(C_BLACK, C_REC, 0.75f + 0.25f * wave_of(plat_ms(), 1000)));
-        else
-            surface(x, y + 5, REC_W, 22, mixed(C_BLACK, C_REC, 0.3f), C_REC);
-        motion.moves |= rec > 1u;
-        x = cv_text(x + (REC_W - w) / 2, y + 5 + (22 - FONT_B.h) / 2, &FONT_B, "REC", ink);
-        if (has_length)
-            cv_text(x + 5, y + 5 + (22 - FONT_B.h) / 2, &FONT_B, length, ink);
+    if (ui.battery == 0 || ui.battery == 1) {
+        right -= 17;
+        draw_battery(right, 10);
+        right -= 8;
     }
+    cv_text(EDGE, 6, fitting(&FONT_B, title, right - EDGE), title, color());
 }
 
 /* ---- the sound */
@@ -244,8 +202,8 @@ static void draw_land(const land_t *land)
     }
 }
 
-#define PICTURE_Y 38
-#define PICTURE_FOOT 166
+#define PICTURE_Y 12
+#define PICTURE_FOOT 176
 
 static void mark(float x, const char *s)
 {
@@ -253,10 +211,12 @@ static void mark(float x, const char *s)
     centred((int32_t)x, PICTURE_FOOT + 15, &FONT_XS, s, dim(0.6f));
 }
 
+#define TALL 74.0f
+
 /* the last 4 seconds, as loud above the middle as below it, moving to the left */
 static void draw_loudness(void)
 {
-    const float left = EDGE, right = 206, middle = (PICTURE_Y + PICTURE_FOOT) / 2, step = (right - left) / (float)(POINTS - 1u);
+    const float left = EDGE, right = 226, middle = (PICTURE_Y + PICTURE_FOOT) / 2, step = (right - left) / (float)(POINTS - 1u);
     float on = fm_minf((float)(motion.at - motion.curve_at) / STEP_MS, 1.0f), last = motion.curve[POINTS - 1u] / 127.0f, pulse = wave_of(motion.at, 700);
     int32_t x;
     line(left, PICTURE_FOOT, right, PICTURE_FOOT, 1.0f, dim(0.45f));
@@ -266,129 +226,83 @@ static void draw_loudness(void)
     for (x = (int32_t)left; x < (int32_t)right; x += 2) {
         float at = fm_clampf(((float)x - left) / step + on - 1.0f, 0.0f, (float)(POINTS - 1u)), high, age = ((float)x - left) / (right - left);
         uint32_t i = (uint32_t)at < POINTS - 2u ? (uint32_t)at : POINTS - 2u;
-        high = (motion.curve[i] + (motion.curve[i + 1u] - motion.curve[i]) * (at - (float)i)) * 56.0f / 127.0f + 0.6f;
+        high = (motion.curve[i] + (motion.curve[i + 1u] - motion.curve[i]) * (at - (float)i)) * TALL / 127.0f + 0.6f;
         line((float)x, middle - high, (float)x, middle + high, 1.0f, dim(0.25f + 0.75f * age * age));
     }
     line(right, PICTURE_Y + 6, right, PICTURE_FOOT - 6, 1.0f, dim(0.6f));
     for (x = -1; x <= 1; x += 2) {
-        float y = middle + (float)x * (last * 56.0f + 0.6f);
+        float y = middle + (float)x * (last * TALL + 0.6f);
         line(right, y, right, y, 5.0f + 2.0f * pulse * last, C_WHITE);
     }
 }
 
-/* ---- a knob */
+/* ---- the knobs */
 
-/* as the phone draws it: a scale with a needle; with options only as many marks as there are */
-static void draw_dial(uint32_t i, float cx, float cy, float r)
+/* as the phone draws it: a ring filled as far as it is turned, or a piece for each option and the one it is filled */
+static void draw_ring(uint32_t i, float cx, float cy, float r, float width)
 {
-    uint32_t kind = ui.shown.cc[CC_KIND + i], k, held = ui.shown.cc[CC_KNOB] == i;
+    uint32_t kind = ui.shown.cc[CC_KIND + i], k;
+    uint16_t faint = dim(0.24f);
     float at = motion.dial[i];
     if (kind > KIND_BIPOLAR) {
-        for (k = 0; k < kind - 1u; k++) {
-            float place = (float)k / (float)(kind - 2u);
-            spoke(cx, cy, r * 0.72f, r, place, 1.6f, fm_fabsf(place - at) < 0.02f ? color() : dim(0.55f));
-        }
-    } else {
-        float zero = kind == KIND_BIPOLAR ? 0.5f : 0.0f;
-        for (k = 0; k <= 20u; k++)
-            spoke(cx, cy, k % 10u == 0 ? r * 0.72f : r * 0.84f, r, (float)k / 20.0f, 1.0f, dim(k % 5u == 0 ? 0.75f : 0.4f));
-        arc(cx, cy, r, 0.0f, 1.0f, 1.0f, dim(0.4f));
-        if (fm_fabsf(at - zero) > 0.004f)
-            arc(cx, cy, r * 0.62f, fm_minf(at, zero), fm_maxf(at, zero), held ? 3.0f : 1.8f, held ? color() : dim(0.8f));
-        if (kind == KIND_BIPOLAR)
-            spoke(cx, cy, r, r + 3.0f, 0.5f, 1.4f, color());
+        uint32_t options = kind - 1u, chosen = (uint32_t)(at * (float)(options - 1u) + 0.5f);
+        float piece = 1.0f / (float)options;
+        for (k = 0; k < options; k++)
+            arc(cx, cy, r, (float)k * piece + 0.008f, (float)(k + 1u) * piece - 0.008f, width, k == chosen ? color() : faint);
+        return;
     }
-    spoke(cx, cy, r * 0.28f, r, at, 2.8f, held ? C_WHITE : color());
+    arc(cx, cy, r, 0.0f, 1.0f, width, faint);
+    if (kind == KIND_BIPOLAR) {
+        if (fm_fabsf(at - 0.5f) > 0.004f)
+            arc(cx, cy, r, fm_minf(at, 0.5f), fm_maxf(at, 0.5f), width, color());
+        spoke(cx, cy, r - width * 0.5f - 1.0f, r + width * 0.5f + 1.0f, 0.5f, 2.0f, fm_fabsf(at - 0.5f) > 0.004f ? C_BLACK : color());
+    } else if (at > 0.004f) {
+        arc(cx, cy, r, 0.0f, at, width, color());
+    }
 }
 
-/* a number with its unit, small, in the middle of a column */
-static void draw_value(uint32_t i, int32_t x, int32_t foot, const felucca_font_t *f)
+/* a number, its unit under it */
+static void draw_value(uint32_t i, int32_t x, int32_t y, int32_t w, const felucca_font_t *f, uint16_t c)
 {
     const char *unit = ui.shown.text[T_UNIT + i], *value = name_text(ui.shown.text[T_VALUE + i]);
-    int32_t w = *unit ? text_w(&FONT_XS, unit) + 2 : 0, end;
-    if (text_w(&FONT_XS, value) + w > COLUMN - 2)
-        w = 0;                               /* no room for it */
-    f = fitting(f, value, COLUMN - 2 - w);
-    end = cv_text(x - (text_w(f, value) + w) / 2, foot - f->h, f, value, C_WHITE);
-    if (w)
-        cv_text(end + 2, foot - FONT_XS.h - (f->h > FONT_B.h ? 1 : 0), &FONT_XS, unit, color());
+    f = fitting(f, value, w);
+    centred(x, y + f->h / 2 - (*unit ? 5 : 0), f, value, c);
+    if (*unit)
+        centred(x, y + f->h / 2 + 8, &FONT_XS, unit, color());
 }
 
+/* Four large rings, two above two, each with what it is in its opening. The sound goes round them as loud as it is */
 static void draw_knobs(void)
 {
-    static const land_t LAND = {EDGE, EDGE + WIDE, 128, 24, 4.5f, 4.2f, 12};
-    uint32_t i;
+    static const land_t LAND = {EDGE, EDGE + WIDE, 150, 62, 4.6f, 5.0f, ROWS};
+    float loud = fm_clampf((motion.level - 37.0f) / 90.0f, 0.0f, 1.0f);
+    uint32_t i, any = 0;
     draw_top();
-    draw_title(28);
-    draw_land(&LAND);
+    for (i = 0; i < NKNOBS; i++)
+        any |= ui.shown.text[T_VALUE + i][0];
+    if (!any) {
+        draw_land(&LAND);
+        return;
+    }
     for (i = 0; i < NKNOBS; i++) {
-        int32_t x = EDGE + COLUMN / 2 + (int32_t)i * COLUMN, has_dial = ui.shown.cc[CC_KIND + i] != 0;
-        const char *name = name_text(ui.shown.text[T_NAME + i]);
+        int32_t x = i & 1u ? 178 : 62, y = i & 2u ? 184 : 76;
+        uint32_t held = ui.shown.cc[CC_KNOB] == i;
+        const char *name;
         if (!ui.shown.text[T_VALUE + i][0])
             continue;
-        if (has_dial)
-            draw_dial(i, (float)x, 178.0f, 23.0f);
-        centred(x, 238, text_w(&FONT_XS, name) <= COLUMN - 1 ? &FONT_XS : &FONT_T, name, color());
-        draw_value(i, x, has_dial ? 222 : 206, ui.shown.cc[CC_KNOB] == i || !has_dial ? &FONT_M : &FONT_B);
+        if (ui.shown.cc[CC_KIND + i]) {
+            draw_ring(i, (float)x, (float)y, 37.0f, held ? 11.0f : 9.0f);
+            if (loud > 0.02f)
+                arc((float)x, (float)y, 46.0f, 0.5f - loud * 0.5f, 0.5f + loud * 0.5f, 1.6f, dim(0.3f + 0.7f * loud));
+        }
+        draw_value(i, x, y, 56, &FONT_M, C_WHITE);
+        name = name_text(ui.shown.text[T_NAME + i]);
+        centred(x, y + 50, fitting(&FONT_B, name, 100), name, color());
         input();
     }
 }
 
 /* ---- the output */
-
-#define LEVEL_X 218
-#define WARN_W 60
-
-/* from -60 dB to full scale, a mark each 12 dB; the top 6 dB are red. The white line is the loudest of late */
-static void draw_level(void)
-{
-    const int32_t high = PICTURE_FOOT - PICTURE_Y;
-    int32_t lit = (int32_t)((motion.level - 7.0f) * (float)high / 120.0f), i;
-    float hold = (motion.hold - 7.0f) * (float)high / 120.0f;
-    for (i = 0; i <= 5; i++)
-        cv_rect(LEVEL_X - 4, PICTURE_Y + i * high / 5, 3, 1, dim(0.6f));
-    for (i = 0; i < high; i += 3) {
-        uint16_t c = i >= high * 9 / 10 ? C_REC : color();
-        cv_rect(LEVEL_X + 2, PICTURE_FOOT - 1 - i, 14, 2, i < lit ? c : mixed(C_BLACK, c, 0.16f));
-    }
-    if (hold > 1.0f)
-        cv_rect(LEVEL_X + 2, PICTURE_FOOT - 1 - (int32_t)hold, 14, 2, C_WHITE);
-}
-
-/* the note, and on a scale from 50 cents below it to 50 above how far off it is */
-static void draw_note(void)
-{
-    const char *note = ui.shown.text[T_NOTE], *peak = ui.shown.text[T_PEAK];
-    int32_t i, foot = 214;
-    if (*note) {
-        const float left = EDGE + 1, wide = 84;
-        cv_text(EDGE, foot - FONT_L.h, &FONT_L, note, C_WHITE);
-        for (i = 0; i <= 10; i++) {
-            float x = left + wide * (float)i / 10.0f;
-            line(x, i % 5 ? 224.0f : 219.0f, x, 230.0f, 1.0f, dim(i % 5 ? 0.45f : 0.8f));
-        }
-        line(left + wide * (motion.cents + 50.0f) / 100.0f, 217.0f, left + wide * (motion.cents + 50.0f) / 100.0f, 233.0f, 2.8f,
-             fm_fabsf(motion.cents) < 3.0f ? C_WHITE : color());
-    }
-    if (*peak) {
-        int32_t right = EDGE + WIDE - WARN_W - 12;
-        cv_text(right - text_w(&FONT_B, peak), foot - 2 - FONT_B.h, &FONT_B, peak, C_WHITE);
-        cv_text(right - text_w(&FONT_XS, "dB"), foot + 2, &FONT_XS, "dB", color());
-    }
-}
-
-static void draw_warnings(void)
-{
-    static const char *const WARNING[NWARN] = {"OVER", "PHASE", "SUB"};
-    float pulse = 0.55f + 0.45f * wave_of(motion.at, 500);
-    int32_t i, x = EDGE + WIDE - WARN_W;
-    for (i = 0; i < NWARN; i++) {
-        int32_t lit = ui.shown.cc[CC_WARN] >> i & 1, y = 185 + i * 18;
-        uint16_t c = lit ? C_REC : C_LABEL;
-        surface(x, y, WARN_W, 16, mixed(C_BLACK, c, lit ? 0.75f * pulse : 0.12f), mixed(C_BLACK, c, lit ? 1.0f : 0.4f));
-        centred(x + WARN_W / 2, y + 1 + FONT_XS.h, &FONT_XS, WARNING[i], lit ? C_WHITE : mixed(C_BLACK, C_LABEL, 0.7f));
-    }
-}
 
 /* the knob a hand is on, at the foot, its value `w` wide at most; 0 if there is none */
 static int draw_turned(int32_t w)
@@ -400,16 +314,42 @@ static int draw_turned(int32_t w)
         return 0;
     value = name_text(ui.shown.text[T_VALUE + knob]);
     f = fitting(&FONT_L, value, w);
-    draw_dial(knob, 32, 212, 24);
-    cv_text(66, 215 - f->h, f, value, C_WHITE);
-    cv_text(66, 216, &FONT_B, ui.shown.text[T_UNIT + knob], color());
+    if (ui.shown.cc[CC_KIND + knob])
+        draw_ring(knob, 26.0f, 218.0f, 16.0f, 6.0f);
+    cv_text(cv_text(54, 232 - f->h, f, value, C_WHITE) + 6, 230 - FONT_B.h, &FONT_B, ui.shown.text[T_UNIT + knob], color());
     return 1;
+}
+
+/* only what is wrong */
+static int32_t draw_warnings(int32_t right)
+{
+    static const char *const WARNING[NWARN] = {"OVER", "PHASE", "SUB"};
+    float pulse = 0.55f + 0.45f * wave_of(motion.at, 500);
+    int32_t i, w;
+    for (i = 0; i < NWARN; i++)
+        if (ui.shown.cc[CC_WARN] >> i & 1) {
+            w = text_w(&FONT_B, WARNING[i]) + 12;
+            right -= w;
+            cv_rect(right, 210, w, 21, mixed(C_BLACK, C_REC, pulse));
+            cv_text(right + 6, 212, &FONT_B, WARNING[i], C_WHITE);
+            right -= 5;
+        }
+    return right;
+}
+
+static void draw_foot(void)
+{
+    const char *title;
+    int32_t right = draw_warnings(EDGE + WIDE);
+    if (draw_turned(right - 54 - 40))
+        return;
+    title = name_text(ui.shown.text[T_TITLE]);
+    cv_text(EDGE, 212, fitting(&FONT_B, title, right - EDGE), title, color());
 }
 
 static void draw_output(void)
 {
-    static const land_t WAVE = {EDGE, 208, 130, 43, 3.4f, 3.9f, ROWS}, SPECTRUM = {EDGE, 208, PICTURE_FOOT - 3, 76, 3.4f, 3.7f, ROWS};
-    draw_title(2);
+    static const land_t WAVE = {EDGE, EDGE + WIDE, 134, 62, 4.2f, 5.0f, ROWS}, SPECTRUM = {EDGE, EDGE + WIDE, PICTURE_FOOT - 3, 104, 4.0f, 4.3f, ROWS};
     if (view() == VIEW_LOUDNESS) {
         draw_loudness();
     } else {
@@ -422,16 +362,175 @@ static void draw_output(void)
         }
     }
     input();
-    draw_level();
-    if (!draw_turned(WIDE - WARN_W - 64))
-        draw_note();
-    draw_warnings();
+    draw_foot();
+}
+
+/* ---- a place in a recording */
+
+#define LENS_R 115.0f
+
+static float half_chord(int32_t y)
+{
+    float up = (float)y - 120.0f;
+    return fm_sqrtf(fm_maxf(LENS_R * LENS_R - up * up, 0.0f));
+}
+
+/* A round glass on the place that is set, which stays in its middle while the recording moves under it. What is cut away is faint */
+static void draw_lens(void)
+{
+    static float high[POINTS], low[POINTS];
+    uint32_t i, side = ui.shown.cc[CC_SIDE], knob = ui.shown.cc[CC_KNOB];
+    int32_t x, y;
+    const char *title = name_text(ui.shown.text[T_TITLE]);
+    for (i = 0; i < POINTS; i++) {
+        high[i] = 120.0f - (motion.curve[i] - 64.0f) * 68.0f / 63.0f;
+        low[i] = ui.shown.has_curve[C_BEFORE] ? 120.0f - ((float)ui.shown.curve[C_BEFORE][i] - 64.0f) * 68.0f / 63.0f : high[i];
+    }
+    line(120.0f - LENS_R, 120.0f, 120.0f + LENS_R, 120.0f, 1.0f, dim(0.24f));
+    if (ui.shown.cc[CC_GRID]) {
+        float at = 120.0f + ((float)ui.shown.cc[CC_GRID] - 64.0f) * LENS_R / 63.0f;
+        for (y = 50; y < 192; y += 8)
+            line(at, (float)y, at, (float)(y + 3), 1.4f, dim(0.7f));
+    }
+    if (ui.shown.has_curve[C_NOW])
+        for (x = 5; x <= 235; x++) {
+            float at = ((float)x - 5.0f) * (float)(POINTS - 1u) / 230.0f, rest, top, foot;
+            int kept = side == SIDE_BOTH || (side == SIDE_AFTER ? x >= 120 : x <= 120);
+            uint16_t c = kept ? color() : dim(0.3f);
+            i = (uint32_t)at < POINTS - 2u ? (uint32_t)at : POINTS - 2u;
+            rest = at - (float)i;
+            top = high[i] + (high[i + 1u] - high[i]) * rest;
+            foot = low[i] + (low[i + 1u] - low[i]) * rest;
+            if (foot - top > 3.0f && x % 3 == 0)
+                line((float)x, top, (float)x, foot, 1.0f, kept ? dim(0.6f) : dim(0.18f));
+            if (x < 235) {
+                float next = at + (float)(POINTS - 1u) / 230.0f - (float)i, up = high[i] + (high[i + 1u] - high[i]) * next, down = low[i] + (low[i + 1u] - low[i]) * next;
+                line((float)x, top, (float)(x + 1), up, 2.4f, c);
+                if (foot - top > 1.0f)
+                    line((float)x, foot, (float)(x + 1), down, 2.4f, c);
+            }
+            if (x % 60 == 0)
+                input();
+        }
+    line(120.0f, 46.0f, 120.0f, 194.0f, 2.0f, C_WHITE);
+    for (y = 0; y < SCREEN; y++) {           /* nothing outside of the glass */
+        int32_t half = (int32_t)half_chord(y);
+        cv_rect(0, y, 120 - half, 1, C_BLACK);
+        cv_rect(120 + half, y, 120 - half, 1, C_BLACK);
+    }
+    for (y = 0; y < SCREEN; y++) {
+        float far = (float)y - 120.0f;
+        for (x = 0; x < SCREEN; x++) {
+            float across_ = (float)x - 120.0f, d2 = across_ * across_ + far * far;
+            if (d2 > (LENS_R - 4.0f) * (LENS_R - 4.0f) && d2 < (LENS_R + 4.0f) * (LENS_R + 4.0f))
+                blend(x, y, color(), cover(4.0f, fm_fabsf(fm_sqrtf(d2) - LENS_R)));
+        }
+    }
+    centred(120, 44, fitting(&FONT_B, title, 130), title, color());
+    if (knob < NKNOBS && ui.shown.text[T_VALUE + knob][0]) {
+        const char *value = name_text(ui.shown.text[T_VALUE + knob]), *unit = ui.shown.text[T_UNIT + knob];
+        int32_t w = *unit ? text_w(&FONT_XS, unit) + 4 : 0;
+        const felucca_font_t *f = fitting(&FONT_M, value, 130 - w);
+        x = cv_text(120 - (text_w(f, value) + w) / 2, 220 - f->h, f, value, C_WHITE);
+        if (w)
+            cv_text(x + 4, 218 - FONT_XS.h, &FONT_XS, unit, color());
+    }
+}
+
+/* ---- a recording */
+
+/* the whole circle from the top, clockwise */
+static void round_arc(float r, float to, float width, uint16_t c)
+{
+    int32_t x, y, m = (int32_t)(r + width) + 2;
+    float edge = fm_clampf(to, 0.0f, 1.0f) * 2.0f * FM_PI, ex = fm_sinf(edge), ey = -fm_cosf(edge), in = r - width * 0.5f - 1.0f, out = r + width * 0.5f + 1.0f;
+    if (to <= 0.0f)
+        return;
+    for (y = 120 - m; y <= 120 + m; y++)
+        for (x = 120 - m; x <= 120 + m; x++) {
+            float px = (float)x - 120.0f, py = (float)y - 120.0f, d2 = px * px + py * py;
+            int before, right = px >= 0.0f;
+            if (d2 < in * in || d2 > out * out)
+                continue;
+            before = ey * px - ex * py >= 0.0f;                      /* not yet past the end */
+            if (to >= 1.0f || (to <= 0.5f ? right && before : right || before))
+                blend(x, y, c, cover(width, fm_fabsf(fm_sqrtf(d2) - r)));
+        }
+}
+
+/* The beats or bars left, and round them how much of it there is. Red, as the phone has it */
+static void draw_recording(void)
+{
+    uint32_t runs = ui.shown.cc[CC_REC] > 1u;
+    float loud = fm_clampf((motion.level - 37.0f) / 90.0f, 0.0f, 1.0f);
+    const char *count = ui.shown.text[T_COUNT], *title = name_text(ui.shown.text[T_TITLE]);
+    round_arc(104.0f, 1.0f, 14.0f, mixed(C_BLACK, C_REC, 0.24f));
+    round_arc(104.0f, motion.place, 14.0f, C_REC);
+    input();
+    if (runs && loud > 0.02f)
+        round_arc(66.0f + 24.0f * loud, 1.0f, 2.0f, mixed(C_BLACK, C_REC, 0.3f + 0.7f * loud));
+    if (ui.shown.cc[CC_KNOB] < NKNOBS && ui.shown.text[T_VALUE + ui.shown.cc[CC_KNOB]][0]) {
+        draw_value(ui.shown.cc[CC_KNOB], 120, 118, 120, &FONT_L, C_WHITE);
+        return;
+    }
+    centred(120, 108 + FONT_XL.h / 2, &FONT_XL, count, runs ? C_WHITE : C_REC);
+    centred(120, 164, &FONT_B, title, runs ? C_REC : C_LABEL);
+}
+
+/* ---- tuning */
+
+/* the note, and over it how far off it is, 50 cents to either side */
+static void draw_tuner(void)
+{
+    static const land_t WAVE = {EDGE, EDGE + WIDE, 134, 62, 4.2f, 5.0f, ROWS};
+    float at = fm_clampf(0.5f + motion.cents / 100.0f, 0.0f, 1.0f);
+    int32_t is_on = fm_fabsf(motion.cents) < 3.0f, i;
+    if (!motion.note[0]) {
+        draw_land(&WAVE);
+        draw_foot();
+        return;
+    }
+    for (i = 0; i <= 20; i++)
+        spoke(120.0f, 116.0f, i % 10 ? i % 5 ? 98.0f : 93.0f : 86.0f, 104.0f, (float)i / 20.0f, i % 5 ? 1.2f : 2.0f, dim(i % 5 ? 0.4f : 0.8f));
+    if (!is_on)
+        arc(120.0f, 116.0f, 80.0f, fm_minf(at, 0.5f), fm_maxf(at, 0.5f), 7.0f, color());
+    spoke(120.0f, 116.0f, 72.0f, 106.0f, at, 4.0f, is_on ? C_WHITE : color());
+    centred(120, 112 + FONT_XL.h / 2, &FONT_XL, motion.note, is_on ? C_WHITE : color());
+    (void)draw_turned(130);
+}
+
+/* ---- the level */
+
+/* from -60 dB to full scale, the top 6 dB red, a white mark on the loudest of late */
+static void draw_meter(void)
+{
+    const char *peak = ui.shown.text[T_PEAK];
+    float at = fm_clampf((motion.level - 7.0f) / 120.0f, 0.0f, 1.0f), hold = fm_clampf((motion.hold - 7.0f) / 120.0f, 0.0f, 1.0f);
+    uint32_t i;
+    arc(120.0f, 116.0f, 96.0f, 0.0f, 0.895f, 16.0f, dim(0.22f));
+    arc(120.0f, 116.0f, 96.0f, 0.905f, 1.0f, 16.0f, mixed(C_BLACK, C_REC, 0.35f));
+    if (at > 0.004f)
+        arc(120.0f, 116.0f, 96.0f, 0.0f, fm_minf(at, 0.895f), 16.0f, color());
+    if (at > 0.905f)
+        arc(120.0f, 116.0f, 96.0f, 0.905f, at, 16.0f, C_REC);
+    input();
+    for (i = 0; i <= 5u; i++)
+        spoke(120.0f, 116.0f, 78.0f, 84.0f, (float)i / 5.0f, 1.4f, dim(0.7f));
+    if (hold > 0.004f)
+        spoke(120.0f, 116.0f, 87.0f, 105.0f, hold, 3.0f, C_WHITE);
+    if (ui.shown.cc[CC_KNOB] < NKNOBS && ui.shown.text[T_VALUE + ui.shown.cc[CC_KNOB]][0]) {
+        draw_value(ui.shown.cc[CC_KNOB], 120, 116, 120, &FONT_L, C_WHITE);
+    } else if (*peak) {
+        centred(120, 110 + FONT_L.h / 2, &FONT_L, peak, C_WHITE);
+        centred(120, 144, &FONT_XS, "dB", color());
+    }
+    (void)draw_warnings(EDGE + WIDE);
 }
 
 /* ---- what comes in */
 
 #define ROLL_X 28
-#define ROLL_Y 40
+#define ROLL_Y 10
 #define ROLL_FOOT 152
 #define ROLL_MS 4000.0f                      /* across the picture */
 #define FLASH_MS 350.0f
@@ -564,12 +663,50 @@ static void draw_struck(void)
 
 static void draw_input(float passed)
 {
-    draw_title(2);
     follow_notes(passed);
     draw_roll();
     draw_channels();
     if (!draw_turned(WIDE - 64))
         draw_struck();
+}
+
+/* ---- what ARP plays */
+
+#define TRAIL 12u
+#define TRAIL_MS 2400.0f
+
+/* The twelve notes in a circle, C on top, an octave higher further out, and the way from each one played to the next */
+static void draw_circle(void)
+{
+    static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    float x1 = 0.0f, y1 = 0.0f;
+    uint32_t i, has_next = 0;
+    for (i = 0; i < 12u; i++) {
+        float angle = (float)i * FM_PI / 6.0f, x = fm_sinf(angle), y = -fm_cosf(angle);
+        line(120.0f + x * 34.0f, 120.0f + y * 34.0f, 120.0f + x * 94.0f, 120.0f + y * 94.0f, 1.0f, dim(0.2f));
+        centred(120 + (int32_t)(x * 108.0f), 127 + (int32_t)(y * 108.0f), &FONT_XS, NAME[i], dim(0.75f));
+    }
+    for (i = 0; i < TRAIL; i++) {
+        const struck_t *s = &ui.shown.struck[(ui.shown.last + NSTRUCK - i) % NSTRUCK];
+        float fresh = 1.0f - (float)(motion.at - s->at) / TRAIL_MS, angle = (float)(s->note % 12u) * FM_PI / 6.0f, r, x, y;
+        if (!s->loud || (fresh <= 0.0f && s->end))
+            break;
+        fresh = fm_maxf(fresh, 0.15f);
+        r = fm_clampf(40.0f + ((float)(s->note / 12u) - 2.0f) * 10.0f, 36.0f, 92.0f);
+        x = 120.0f + fm_sinf(angle) * r;
+        y = 120.0f - fm_cosf(angle) * r;
+        if (has_next)
+            line(x, y, x1, y1, 2.4f, dim(fresh));
+        line(x, y, x, y, i ? 7.0f : 13.0f + 5.0f * fm_clampf(1.0f - (float)(motion.at - s->at) / FLASH_MS, 0.0f, 1.0f), i ? dim(fresh) : C_WHITE);
+        x1 = x;
+        y1 = y;
+        has_next = 1;
+        motion.moves = 1;
+    }
+    if (ui.shown.cc[CC_KNOB] < NKNOBS && ui.shown.text[T_VALUE + ui.shown.cc[CC_KNOB]][0]) {
+        cv_rect(76, 94, 88, 52, C_BLACK);
+        draw_value(ui.shown.cc[CC_KNOB], 120, 120, 84, &FONT_L, C_WHITE);
+    }
 }
 
 /* a frame, if something is not as the last one shows it */
@@ -582,11 +719,15 @@ static void draw_screen(void)
         return;
     motion.moves = 0;
     screen_begin();
-    if (view() == VIEW_INPUT)
-        draw_input(passed);
-    else if (view())
-        draw_output();
-    else
-        draw_knobs();
+    switch (view()) {
+    case VIEW_KNOBS: draw_knobs(); break;
+    case VIEW_INPUT: draw_input(passed); break;
+    case VIEW_LENS: draw_lens(); break;
+    case VIEW_RECORDING: draw_recording(); break;
+    case VIEW_TUNER: draw_tuner(); break;
+    case VIEW_METER: draw_meter(); break;
+    case VIEW_CIRCLE: draw_circle(); break;
+    default: draw_output();
+    }
     screen_end();
 }

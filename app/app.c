@@ -9,7 +9,6 @@
  * the unity build (device/unity.c, host/plat_host.c), after the platform: gfx.c is in scope. */
 #include "fastmath.h"
 
-#define NTRACKS 8u
 #define NKNOBS 4u
 #define KEY_NOTE 53u
 #define KEY_VELOCITY 100u
@@ -32,16 +31,15 @@
 /* from the phone: the controllers on channel 16 */
 enum {
     CC_HERE,                                 /* 1 the answer to hello, all of the state follows; 0 still here */
-    CC_TRACK,                                /* the selected one; 8 while the phone shows the tracks itself */
-    CC_COLOR,                                /* the screen's, one of COLORS */
+    CC_COLOR = 2,                            /* the screen's, one of COLORS */
     CC_BATCH,                                /* a batch's number, after it; answered with OUT_TAKEN once taken */
-    CC_VIEW,                                 /* what the screen has: the knobs, or a picture of the track's output */
+    CC_VIEW,                                 /* what the screen has, VIEW_* */
     CC_REC,                                  /* 0 not, 1 armed, 2 recording */
-    CC_BEAT,                                 /* the bar's beat, 1 .. 4; 0 stopped */
-    CC_SCREEN,                               /* the screen's brightness in quarters; 0 as it is */
-    CC_BOX,                                  /* .. 15: the tracks */
-    CC_TINT = CC_BOX + NTRACKS,              /* .. 23: their colours */
-    CC_LEVEL = CC_TINT + NTRACKS,            /* the output's peak: 127 full scale, 2 less a dB */
+    CC_SCREEN = 7,                           /* the screen's brightness in quarters; 0 as it is */
+    CC_PLACE,                                /* how far a recording is, 0 .. 127 */
+    CC_SIDE,                                 /* what of the lens is kept, SIDE_* */
+    CC_GRID,                                 /* where across the lens the grid is, 1 .. 127; 0 nowhere */
+    CC_LEVEL = 24,                           /* the output's peak: 127 full scale, 2 less a dB */
     CC_WARN,                                 /* what is wrong with it, bit WARN_* */
     CC_KNOB,                                 /* the one a hand is on; 4 none */
     CC_CENTS,                                /* 64 + how far the output's note is off */
@@ -50,14 +48,14 @@ enum {
     NCC = CC_KIND + NKNOBS
 };
 enum { KIND_NONE, KIND_PLAIN, KIND_BIPOLAR };
-enum { VIEW_KNOBS, VIEW_WAVE, VIEW_SPECTRUM, VIEW_LOUDNESS, VIEW_INPUT };
+enum { VIEW_KNOBS, VIEW_WAVE, VIEW_SPECTRUM, VIEW_LOUDNESS, VIEW_INPUT, VIEW_LENS, VIEW_RECORDING, VIEW_TUNER, VIEW_METER, VIEW_CIRCLE };
+enum { SIDE_BOTH, SIDE_AFTER, SIDE_BEFORE };
 enum { WARN_OVER, WARN_PHASE, WARN_SUB, NWARN };
-enum { BOX_EMPTY, BOX_CLIPS, BOX_PLAYING, BOX_MUTED, BOX_NONE };
 
 /* and its texts, on channel 15 */
 enum {
     T_TITLE = 1,                             /* the patch, or what else one works on */
-    T_LENGTH,                                /* what a recording gets */
+    T_COUNT,                                 /* the bars or beats of a recording */
     T_NAME,                                  /* .. 6: the knobs' names, where the phone does not have them */
     T_VALUE = T_NAME + NKNOBS,               /* .. 10: what they are at this moment */
     T_UNIT = T_VALUE + NKNOBS,
@@ -69,7 +67,8 @@ enum {
 #define TEXT_MAX 12u
 #define TEXT_END 127u
 
-/* and its curves, on channel 14: what is heard, and what was before a knob was turned */
+/* and its curves, on channel 14: what is heard, and what was before a knob was turned; of the lens the highest
+ * and the lowest of its wave */
 enum { CURVE_BEGIN, CURVE_SHOW, CURVE_CLEAR, NOTES_CLEAR };
 enum { C_NOW, C_BEFORE, NCURVES };
 #define POINTS 64u
@@ -85,7 +84,7 @@ typedef struct {
 #define C_LABEL RGB(140, 140, 140)
 #define C_REC RGB(255, 40, 40)
 
-static const uint16_t COLORS[NTRACKS + 1u] = {
+static const uint16_t COLORS[] = {
     RGB(255, 74, 28),   RGB(230, 255, 0), RGB(0, 217, 255), RGB(255, 46, 148), RGB(77, 255, 107),
     RGB(179, 135, 255), C_WHITE,          RGB(255, 176, 0), C_WHITE,
 };
@@ -136,7 +135,9 @@ static struct {
     uint32_t at, row_at, curve_at;           /* the last frame, the last row, the curve's last change */
     float curve[POINTS];
     uint8_t row[ROWS + 1u][POINTS];
-    float dial[NKNOBS], level, hold, cents;
+    float dial[NKNOBS], level, hold, cents, place;
+    char note[TEXT_MAX + 1u];                /* the last one that was clear, and when */
+    uint32_t note_at;
     float low, high;                         /* the notes in view */
     uint32_t hold_at;
     uint8_t dial_kind[NKNOBS];
@@ -485,20 +486,14 @@ static int same_text(const char *a, const char *b)
 #include "draw.h"
 #include "screen.h"
 
-#define CODE_H 38
-
-/* twice as large, centred */
 static void draw_code(int32_t y)
 {
     char code[5];
-    int32_t w, px, py;
+    int32_t w;
     code_text(code);
-    w = 2 * text_w(&FONT_L, code);
-    cv_begin(w, 2 * CODE_H, C_BLACK);
-    cv_text(0, 0, &FONT_L, code, C_WHITE);
-    for (py = 2 * CODE_H - 1; py >= 0; py--)           /* from the end: a pixel is read before it is drawn over */
-        for (px = w - 1; px >= 0; px--)
-            cv_px[py * w + px] = cv_px[py / 2 * w + px / 2];
+    w = text_w(&FONT_XL, code);
+    cv_begin(w, FONT_XL.h, C_BLACK);
+    cv_text(0, 0, &FONT_XL, code, C_WHITE);
     cv_blit((uint32_t)(240 - w) / 2u, y);
 }
 

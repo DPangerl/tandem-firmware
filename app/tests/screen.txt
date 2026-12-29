@@ -1,4 +1,4 @@
-# The screen: inside an instrument with its tracks, beside the grid without, what moves, a recording, and the longest texts;
+# The screen: inside an instrument and beside the grid, what moves, a recording, and the longest texts;
 # run as basic.txt is.
 
 wait 1000
@@ -6,26 +6,8 @@ ble connect
 wait 400
 midi BLE BF 00 01
 
-# a sound's 4 values on track 3; 5 muted, 7 empty and orange as 1 is, no 8
-midi BLE BF 01 02
+# a sound's 4 values
 midi BLE BF 02 02
-midi BLE BF 06 03
-midi BLE BF 08 02
-midi BLE BF 09 01
-midi BLE BF 0A 02
-midi BLE BF 0B 01
-midi BLE BF 0C 03
-midi BLE BF 0D 02
-midi BLE BF 0E 00
-midi BLE BF 0F 04
-midi BLE BF 10 00
-midi BLE BF 11 01
-midi BLE BF 12 02
-midi BLE BF 13 03
-midi BLE BF 14 04
-midi BLE BF 15 05
-midi BLE BF 16 00
-midi BLE BF 17 07
 text 1 REESE
 text 7 2.35
 text 8 45
@@ -46,11 +28,9 @@ midi BLE BF 1E 26
 midi BLE BF 23 01
 midi BLE BF 1F 40
 wait 100
-expect phone1 2
 shot wave.png
 
 # an LFO in time, and words
-midi BLE BF 01 00
 midi BLE BF 02 00
 text 1 EMBER
 text 7 1/16T
@@ -72,8 +52,8 @@ midi BLE BF 1F 00
 wait 400
 shot lfo.png
 
-# the grid: the phone has the tracks, so the tempo and the battery are here; the knobs have their names
-midi BLE BF 01 08
+# the grid: the macros of the selected track, and how loud it is
+midi BLE BF 18 70
 midi BLE BF 02 04
 text 1 TINE
 text 3 tone
@@ -100,18 +80,9 @@ midi BLE BF 1F 26
 midi BLE BF 1A 01
 wait 400
 shot grid.png
-text 2 16
-midi BLE BF 05 01
-wait 50
-shot rec-armed.png
-text 2 --
-midi BLE BF 05 02
-wait 50
-shot rec-free.png
 midi BLE BF 00 00
 
 # the longest texts, as wide as they come
-text 2 32
 text 1 WWWWWWWWWWWW
 text 3 WWWWWWWW
 text 4 feedback
@@ -127,14 +98,11 @@ text 13 Hz
 text 14
 text 15 120.00
 wait 50
-midi BLE BF 01 07
 wait 50
 shot longest.png
 
 # nothing under the knobs
 midi BLE BF 02 08
-midi BLE BF 01 08
-midi BLE BF 05 00
 text 1 projects
 text 3
 text 4
@@ -319,6 +287,320 @@ wait 20
 midi BLE BD 01 00
 wait 60
 shot output-loudness.png
+
+# the lens: the start of a recording, then its end closer up, then a marker beside its beat
+midi BLE BF 04 05
+midi BLE BF 02 02
+midi BLE BF 19 00
+midi BLE BF 1A 00
+midi BLE BF 09 01
+midi BLE BF 0A 00
+text 1 start
+text 7 1.204
+text 11 s
+midi BLE BD 00 00
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 69
+midi BLE ED 77 6C
+midi BLE ED 5E 67
+midi BLE ED 6E 60
+midi BLE ED 5A 65
+midi BLE ED 65 58
+midi BLE ED 58 61
+midi BLE ED 5C 53
+midi BLE ED 57 5C
+midi BLE ED 54 50
+midi BLE ED 56 57
+midi BLE ED 4F 4E
+midi BLE ED 54 51
+midi BLE ED 4B 4D
+midi BLE ED 51 4D
+midi BLE ED 49 4D
+wait 20
+midi BLE BD 01 00
+midi BLE BD 00 00
+midi BLE ED 3E 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 08
+midi BLE ED 23 13
+midi BLE ED 15 27
+midi BLE ED 14 21
+midi BLE ED 27 18
+midi BLE ED 2A 25
+midi BLE ED 1F 2F
+midi BLE ED 24 27
+midi BLE ED 31 25
+midi BLE ED 2E 30
+midi BLE ED 28 33
+midi BLE ED 2F 2C
+midi BLE ED 36 2E
+midi BLE ED 31 36
+midi BLE ED 2F 36
+midi BLE ED 36 31
+wait 20
+midi BLE BD 01 01
+wait 60
+shot lens-start.png
+midi BLE BF 09 02
+midi BLE BF 02 05
+text 1 end
+text 7 2.8817
+midi BLE BD 00 00
+midi BLE ED 61 69
+midi BLE ED 6E 71
+midi BLE ED 70 6C
+midi BLE ED 66 5E
+midi BLE ED 57 50
+midi BLE ED 4A 46
+midi BLE ED 44 42
+midi BLE ED 3F 3B
+midi BLE ED 35 2E
+midi BLE ED 26 1D
+midi BLE ED 16 11
+midi BLE ED 0F 10
+midi BLE ED 15 1B
+midi BLE ED 23 2B
+midi BLE ED 31 36
+midi BLE ED 3A 3D
+midi BLE ED 3F 42
+midi BLE ED 46 4C
+midi BLE ED 53 5B
+midi BLE ED 64 6B
+midi BLE ED 6F 71
+midi BLE ED 6F 6B
+midi BLE ED 64 5C
+midi BLE ED 54 4E
+midi BLE ED 49 46
+midi BLE ED 43 41
+midi BLE ED 3E 3A
+midi BLE ED 33 2C
+midi BLE ED 23 1B
+midi BLE ED 14 10
+midi BLE ED 0F 11
+midi BLE ED 16 1D
+wait 20
+midi BLE BD 01 00
+midi BLE BD 00 00
+midi BLE ED 61 69
+midi BLE ED 6E 71
+midi BLE ED 70 6C
+midi BLE ED 66 5E
+midi BLE ED 57 50
+midi BLE ED 4A 46
+midi BLE ED 44 42
+midi BLE ED 3F 3B
+midi BLE ED 35 2E
+midi BLE ED 26 1D
+midi BLE ED 16 11
+midi BLE ED 0F 10
+midi BLE ED 15 1B
+midi BLE ED 23 2B
+midi BLE ED 31 36
+midi BLE ED 3A 3D
+midi BLE ED 3F 42
+midi BLE ED 46 4C
+midi BLE ED 53 5B
+midi BLE ED 64 6B
+midi BLE ED 6F 71
+midi BLE ED 6F 6B
+midi BLE ED 64 5C
+midi BLE ED 54 4E
+midi BLE ED 49 46
+midi BLE ED 43 41
+midi BLE ED 3E 3A
+midi BLE ED 33 2C
+midi BLE ED 23 1B
+midi BLE ED 14 10
+midi BLE ED 0F 11
+midi BLE ED 16 1D
+wait 20
+midi BLE BD 01 01
+wait 60
+shot lens-end.png
+midi BLE BF 09 00
+midi BLE BF 0A 58
+midi BLE BF 02 04
+text 1 marker 12
+text 7 -12.4
+text 11 ms
+midi BLE BD 00 00
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 41
+midi BLE ED 41 69
+midi BLE ED 77 6C
+midi BLE ED 5E 67
+midi BLE ED 6E 60
+midi BLE ED 5A 65
+midi BLE ED 65 58
+midi BLE ED 58 61
+midi BLE ED 5C 53
+midi BLE ED 57 5C
+midi BLE ED 54 50
+midi BLE ED 56 57
+midi BLE ED 4F 4E
+midi BLE ED 54 51
+midi BLE ED 4B 4D
+midi BLE ED 51 4D
+midi BLE ED 49 4D
+wait 20
+midi BLE BD 01 00
+midi BLE BD 00 00
+midi BLE ED 3E 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 3F
+midi BLE ED 3F 08
+midi BLE ED 23 13
+midi BLE ED 15 27
+midi BLE ED 14 21
+midi BLE ED 27 18
+midi BLE ED 2A 25
+midi BLE ED 1F 2F
+midi BLE ED 24 27
+midi BLE ED 31 25
+midi BLE ED 2E 30
+midi BLE ED 28 33
+midi BLE ED 2F 2C
+midi BLE ED 36 2E
+midi BLE ED 31 36
+midi BLE ED 2F 36
+midi BLE ED 36 31
+wait 20
+midi BLE BD 01 01
+wait 60
+shot lens-marker.png
+
+# a recording: waiting for PLAY, counted in, and running
+midi BLE BF 04 06
+midi BLE BF 1A 04
+midi BLE BF 05 01
+midi BLE BF 08 00
+text 1 press play
+text 2 4
+wait 400
+shot rec-waits.png
+midi BLE BF 08 60
+text 1 to go
+text 2 3
+wait 600
+shot rec-count.png
+midi BLE BF 05 02
+midi BLE BF 08 2C
+midi BLE BF 18 6C
+text 1 bars left
+text 2 16
+wait 600
+shot rec-runs.png
+midi BLE BF 05 00
+
+# a note a little flat, and one that is right
+midi BLE BF 04 07
+midi BLE BF 02 00
+midi BLE BF 1B 2E
+text 16 F#2
+wait 700
+shot tuner-flat.png
+midi BLE BF 1B 41
+text 16 A2
+wait 700
+shot tuner-right.png
+
+# the level
+midi BLE BF 04 08
+midi BLE BF 02 01
+midi BLE BF 18 6A
+text 17 -10.5
+wait 500
+shot meter.png
+midi BLE BF 18 7F
+midi BLE BF 19 01
+text 17 +0.4
+wait 300
+shot meter-over.png
+midi BLE BF 19 00
+
+# what ARP plays
+midi BLE BF 04 09
+midi BLE BF 02 03
+midi BLE 9D 30 64
+wait 120
+midi BLE 9D 30 00
+midi BLE 9D 33 64
+wait 120
+midi BLE 9D 33 00
+midi BLE 9D 37 64
+wait 120
+midi BLE 9D 37 00
+midi BLE 9D 3C 64
+wait 120
+midi BLE 9D 3C 00
+midi BLE 9D 3F 64
+wait 120
+midi BLE 9D 3F 00
+midi BLE 9D 43 64
+wait 120
+midi BLE 9D 43 00
+midi BLE 9D 48 64
+wait 120
+midi BLE 9D 48 00
+midi BLE 9D 4B 64
+wait 60
+shot arp.png
 
 # and back to the knobs
 midi BLE BF 04 00

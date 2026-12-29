@@ -2,7 +2,7 @@ diff --git a/tools/gen_font.py b/tools/gen_font.py
 index deba7d8..0c81608 100755
 --- a/tools/gen_font.py
 +++ b/tools/gen_font.py
-@@ -40,6 +40,12 @@ FONTSETS = {
+@@ -40,6 +40,13 @@ FONTSETS = {
                 ("M", "BarlowSemiCondensed-SemiBold.ttf", 23, 1, False, 32, 95),
                 ("L", "BarlowSemiCondensed-Bold.ttf", 31, 1, False, 32, 95)],    # capitals and digits, as the others
                                                                                    # (the splash, the panel: 14 KB less)
@@ -11,7 +11,8 @@ index deba7d8..0c81608 100755
 +               ("S", "B612-Regular.ttf", 14, 1, False, 32, 126),
 +               ("B", "B612-Bold.ttf", 15, 1, False, 32, 126),
 +               ("M", "B612-Bold.ttf", 20, 1, False, 32, 126),
-+               ("L", "B612-Bold.ttf", 26, 1, False, 32, 126)],
++               ("L", "B612-Bold.ttf", 26, 1, False, 32, 126),
++               ("XL", "B612-Bold.ttf", 58, 1, False, 35, 71)],
      "inter": [("T", "Inter[opsz,wght].ttf@wght=600", 9, 1, False, 32, 95),
                ("XS", "Inter[opsz,wght].ttf@wght=600", 11, 1, False, 32, 126),
                ("S", "Inter[opsz,wght].ttf@wght=500", 14, 1, False, 32, 126),
