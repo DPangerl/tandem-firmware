@@ -3,7 +3,7 @@
   "id": "tandem",
   "name": "Tandem",
   "license": "MPL-2.0",
-  "source": "https://github.com/DPangerl/ios-music",
+  "source": "https://github.com/DPangerl/tandem-firmware",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],

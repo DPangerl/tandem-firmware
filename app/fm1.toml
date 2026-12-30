@@ -12,4 +12,4 @@ ble_stack = "own"              # no JieLi Bluetooth library
 backlight = true               # the screen's brightness, set on the phone
 ble_central = true             # and the FM-1 connects to Bluetooth MIDI devices too
 licence = "MPL-2.0"
-repo = "https://github.com/DPangerl/ios-music"
+repo = "https://github.com/DPangerl/tandem-firmware"
