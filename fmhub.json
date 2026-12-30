@@ -1,0 +1,9 @@
+{
+  "what": "Makes the FM-1 and an iPhone one instrument. The Tandem app makes the sound; the FM-1 is its keys, knobs, buttons, lights and a second screen with values and waveforms, over Bluetooth or USB. The app is coming soon. Until then the FM-1 only shows its start screen.",
+  "author": "Daniel Pangerl",
+  "kinds": [
+    "groove"
+  ],
+  "image": "docs/card.png",
+  "color": "#FF4A1C"
+}

@@ -1,6 +1,6 @@
 # Build settings (tools/build.py)
 name = "TANDEM"              # APP_NAME is in app.h; this names the build's files
-id_prefix = "FM-1_77"          # package identity (each firmware its own): dev FM-1_1100, releases FM-1_11XXYYZZ
+id_prefix = "FM-1_14925"       # package identity: dev builds FM-1_1492500, releases FM-1_14925XXYYZZ
 usb_manufacturer = "DPangerl"
 usb_product = "Tandem FM-1"
 title = "Tandem"
@@ -13,3 +13,11 @@ backlight = true               # the screen's brightness, set on the phone
 ble_central = true             # and the FM-1 connects to Bluetooth MIDI devices too
 licence = "MPL-2.0"
 repo = "https://github.com/DPangerl/tandem-firmware"
+site = "https://tandem.dpangerl.de"
+install = "https://thefirmwarehub.com/"
+author = "Daniel Pangerl"
+tagline = "The FM-1 and an iPhone as one instrument"
+description = "Tandem makes the M-VAVE FM-1 and an iPhone one instrument. The Tandem app makes the sound; the FM-1 is its keys, knobs, buttons and lights, and a second screen that shows values and waveforms, over Bluetooth or a USB cable. The app is coming soon. Until then the FM-1 only shows its start screen."
+tags = ["controller", "groovebox", "midi"]
+screenshot = "docs/card.png"
+credits = "Built on fm1-base and felucca-bsp by Charles Vestal, from Felucca by Leo Kuroshita (Hügelton Instruments)."

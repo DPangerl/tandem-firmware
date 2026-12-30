@@ -2,11 +2,19 @@
   "schema": 1,
   "id": "tandem",
   "name": "Tandem",
+  "author": "Daniel Pangerl",
   "license": "MPL-2.0",
+  "tagline": "The FM-1 and an iPhone as one instrument",
+  "description": "Tandem makes the M-VAVE FM-1 and an iPhone one instrument. The Tandem app makes the sound; the FM-1 is its keys, knobs, buttons and lights, and a second screen that shows values and waveforms, over Bluetooth or a USB cable. The app is coming soon. Until then the FM-1 only shows its start screen.",
+  "tags": ["controller", "groovebox", "midi"],
+  "install": "https://thefirmwarehub.com/",
+  "site": "https://tandem.dpangerl.de",
   "source": "https://github.com/DPangerl/tandem-firmware",
+  "screenshot": "docs/card.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
     "features": ["bluetooth-midi", "bluetooth-midi-devices", "usb-audio-in", "usb-audio-out", "screen-reader"]
-  }
+  },
+  "credits": "Built on fm1-base and felucca-bsp by Charles Vestal, from Felucca by Leo Kuroshita (Hügelton Instruments)."
 }
