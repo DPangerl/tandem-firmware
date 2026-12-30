@@ -1,94 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Daniel Pangerl */
-/* The pictures of a recording: a place in it, and how far it is */
+/* How far a recording is */
 #pragma once
-
-/* ---- a place in a recording */
-
-#define LENS_R 115.0f
-
-static float half_chord(int32_t y)
-{
-    float up = (float)y - 120.0f;
-    return fm_sqrtf(fm_maxf(LENS_R * LENS_R - up * up, 0.0f));
-}
-
-static uint16_t lens_color(float x)
-{
-    uint32_t side = ui.shown.cc[CC_SIDE];
-    return side == SIDE_BOTH || (side == SIDE_AFTER ? x >= 120.0f : x <= 120.0f) ? color() : dim(0.3f);
-}
-
-/* The wave as one line, its left half and its right half a curve each */
-static void lens_line(void)
-{
-    float y[2u * POINTS], wide = 2.0f * LENS_R / (float)(2u * POINTS - 1u);
-    uint32_t i;
-    for (i = 0; i < 2u * POINTS; i++)
-        y[i] = 120.0f - ((float)ui.shown.curve[i / POINTS][i % POINTS] - 64.0f) * 68.0f / 63.0f;
-    for (i = 0; i + 1u < 2u * POINTS; i++) {
-        float x = 120.0f - LENS_R + (float)i * wide;
-        line(x, y[i], x + wide, y[i + 1u], 1.8f, lens_color(x + wide * 0.5f));
-        if (i % 32u == 0)
-            input();
-    }
-}
-
-/* Notes: solid from the highest to the lowest */
-static void lens_blocks(void)
-{
-    int32_t x;
-    for (x = 5; x <= 235; x++) {
-        uint32_t i = (uint32_t)(x - 5) * POINTS / 231u;
-        int32_t top = 120 - ((int32_t)ui.shown.curve[C_NOW][i] - 64) * 68 / 63, foot = 120 - ((int32_t)ui.shown.curve[C_BEFORE][i] - 64) * 68 / 63;
-        cv_rect(x, top, 1, foot - top + 1, lens_color((float)x));
-    }
-}
-
-/* A round glass on the place that is set, which stays in its middle while the recording moves under it. What is cut away is faint */
-static void draw_lens(void)
-{
-    uint32_t knob = turned_knob();
-    int32_t x, y;
-    const char *title = name_text(ui.shown.text[T_TITLE]);
-    line(120.0f - LENS_R, 120.0f, 120.0f + LENS_R, 120.0f, 1.0f, dim(0.24f));
-    if (ui.shown.has_curve[C_NOW] && ui.shown.has_curve[C_BEFORE]) {
-        if (ui.shown.cc[CC_ZOOM])
-            lens_line();
-        else
-            lens_blocks();
-    }
-    if (ui.shown.cc[CC_GRID]) {
-        float at = 120.0f + ((float)ui.shown.cc[CC_GRID] - 64.0f) * LENS_R / 63.0f;
-        for (y = 50; y < 192; y += 8)
-            line(at, (float)y, at, (float)(y + 3), 1.4f, C_WHITE);
-    }
-    line(120.0f, 46.0f, 120.0f, 188.0f, 2.0f, C_WHITE);
-    for (y = 0; y < SCREEN; y++) {           /* nothing outside of the glass */
-        int32_t half = (int32_t)half_chord(y);
-        cv_rect(0, y, 120 - half, 1, C_BLACK);
-        cv_rect(120 + half, y, 120 - half, 1, C_BLACK);
-    }
-    for (y = 0; y < SCREEN; y++) {
-        float far = (float)y - 120.0f;
-        for (x = 0; x < SCREEN; x++) {
-            float across_ = (float)x - 120.0f, d2 = across_ * across_ + far * far;
-            if (d2 > (LENS_R - 4.0f) * (LENS_R - 4.0f) && d2 < (LENS_R + 4.0f) * (LENS_R + 4.0f))
-                blend(x, y, color(), cover(4.0f, fm_fabsf(fm_sqrtf(d2) - LENS_R)));
-        }
-    }
-    centred(120, 44, fitting(&FONT_B, title, 130), title, color());
-    if (knob < NKNOBS) {
-        const char *value = name_text(ui.shown.text[T_VALUE + knob]), *unit = ui.shown.text[T_UNIT + knob];
-        int32_t w = *unit ? text_w(&FONT_XS, unit) + 4 : 0;
-        const felucca_font_t *f = fitting(&FONT_L, value, 144 - w);
-        x = cv_text(120 - (text_w(f, value) + w) / 2, 220 - f->h, f, value, C_WHITE);
-        if (w)
-            cv_text(x + 4, 218 - FONT_XS.h, &FONT_XS, unit, color());
-    }
-}
-
-/* ---- a recording */
 
 /* the whole circle from the top, clockwise */
 static void round_arc(float r, float to, float width, uint16_t c)
@@ -109,8 +22,6 @@ static void round_arc(float r, float to, float width, uint16_t c)
         }
 }
 
-#define HIT_BAR 9u                           /* the channels a new bar and another beat come in on */
-#define HIT_BEAT 10u
 #define BEAT_MS 260u                         /* how long a beat can be seen */
 
 /* 1 on the beat, then down to 0; a bar's first one is `*is_bar` */
@@ -133,7 +44,7 @@ static void on_ring(float at, float tall, float width, uint16_t c)
     line(120.0f + x * in, 120.0f + y * in, 120.0f + x * out, 120.0f + y * out, width, c);
 }
 
-#define MOST_BEATS 32u                       /* CC_GRID over this: so many bars more than it */
+#define MOST_BEATS 32u                       /* CC_PIECES over this: so many bars more than it */
 
 /* The beats or bars left, and round them how much of it there is. Red, as the phone has it */
 static void draw_recording(void)
@@ -141,7 +52,7 @@ static void draw_recording(void)
     uint32_t runs = ui.shown.cc[CC_REC] > 1u;
     float loud = fm_clampf((motion.level - 37.0f) / 90.0f, 0.0f, 1.0f);
     const char *count = ui.shown.text[T_COUNT], *title = name_text(ui.shown.text[T_TITLE]);
-    uint32_t grid = ui.shown.cc[CC_GRID], parts = grid > MOST_BEATS ? grid - MOST_BEATS : grid, i;
+    uint32_t grid = ui.shown.cc[CC_PIECES], parts = grid > MOST_BEATS ? grid - MOST_BEATS : grid, i;
     int is_bar;
     float pulse = beat_pulse(&is_bar);
     int32_t y;

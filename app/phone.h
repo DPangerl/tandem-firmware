@@ -66,38 +66,6 @@ static void add_char(uint32_t c)
         coming.text[coming.len++] = (char)c;
 }
 
-static void let_go(uint32_t note)
-{
-    uint32_t i;
-    for (i = 0; i < NSTRUCK; i++)
-        if (said.struck[i].loud && !said.struck[i].end && said.struck[i].note == note)
-            said.struck[i].end = plat_ms() | 1u;
-}
-
-static void note_message(uint32_t note, uint32_t loud)
-{
-    let_go(note);
-    if (loud) {
-        said.last = (said.last + 1u) % NSTRUCK;
-        said.struck[said.last] = (struck_t){.at = plat_ms(), .note = (uint8_t)note, .loud = (uint8_t)loud};
-    }
-}
-
-/* a curve comes in two points at a time, and is shown once it is whole */
-static void curve_message(uint32_t d1, uint32_t d2)
-{
-    if (d1 == CURVE_BEGIN) {
-        drawing.len = 0;
-    } else if (d1 == NOTES_CLEAR) {
-        memset(said.struck, 0, sizeof said.struck);
-    } else if (d2 < NCURVES) {
-        if (d1 == CURVE_SHOW && drawing.len == POINTS)
-            memcpy(said.curve[d2], drawing.point, POINTS);
-        said.has_curve[d2] = d1 == CURVE_SHOW && drawing.len == POINTS;
-        drawing.len = 0;
-    }
-}
-
 static void receive(uint32_t st, uint32_t d1, uint32_t d2)
 {
     if (st == 0xBFu && d1 == CC_HERE) {
@@ -109,12 +77,8 @@ static void receive(uint32_t st, uint32_t d1, uint32_t d2)
     } else if (!said.heard) {
         return;
     } else if (st == 0xBFu && d1 < NCC) {
-        if ((d1 == CC_VIEW || d1 == CC_ZOOM) && d2 != said.cc[d1])
-            memset(said.has_curve, 0, sizeof said.has_curve);
-        if (d1 == CC_VIEW && d2 != said.cc[d1]) {
-            memset(said.struck, 0, sizeof said.struck);
+        if (d1 == CC_VIEW && d2 != said.cc[d1])
             memset(said.hit, 0, sizeof said.hit);
-        }
         said.cc[d1] = (uint8_t)d2;
     } else if (st == 0x9Fu && d1 - KEY_NOTE < NKEYS) {
         said.light[NB + 1u + d1 - KEY_NOTE] = (uint8_t)d2;
@@ -122,18 +86,9 @@ static void receive(uint32_t st, uint32_t d1, uint32_t d2)
         said.light[d1] = (uint8_t)d2;
     } else if (st == 0xBEu) {
         text_message(d1, d2);
-    } else if (st == 0x9Du) {
-        note_message(d1, d2);
-    } else if (st == 0xADu && d1 - 1u < CHANNELS) {
+    } else if (st == 0xADu && d1 - 1u < NHITS - 1u) {
         said.hit_at[d1] = plat_ms();
         said.hit[d1] = (uint8_t)d2;
-    } else if (st == 0xBDu) {
-        curve_message(d1, d2);
-    } else if (st == 0xEDu) {
-        if (drawing.len + 2u <= POINTS) {
-            drawing.point[drawing.len++] = (uint8_t)d1;
-            drawing.point[drawing.len++] = (uint8_t)d2;
-        }
     } else if (st == 0xEEu) {
         add_char(d1);
         add_char(d2);

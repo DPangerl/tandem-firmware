@@ -6,7 +6,7 @@ it only shows its start screen.
 
 **The app is not out yet, it is coming soon.** More on [tandem.dpangerl.de](https://tandem.dpangerl.de).
 
-![Four knobs of an electric piano on the FM-1's screen](docs/card.png)
+![Four knobs of a bass on the FM-1's screen](docs/card.png)
 
 What the two say to each other is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 

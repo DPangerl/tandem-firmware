@@ -23,6 +23,9 @@
 #define OUT_BATTERY 68u                      /* 0 empty .. 3 full, 4 on the cable */
 #define OUT_CODE 62u                         /* .. 65: the code's four digits, on the cable only */
 
+#define NTRACKS 8u
+#define NROWS 4u
+
 /* from the phone: the controllers on channel 16 */
 enum {
     CC_HERE,                                 /* 1 the answer to hello, all of the state follows; 0 still here */
@@ -31,55 +34,41 @@ enum {
     CC_VIEW,                                 /* what the screen has, VIEW_* */
     CC_REC,                                  /* 0 not, 1 armed, 2 recording */
     CC_SCREEN = 7,                           /* the screen's brightness in quarters; 0 as it is */
-    CC_PLACE,                                /* how far a recording is, or the note, 0 .. 127 */
-    CC_SIDE,                                 /* what of the lens is kept, SIDE_* */
-    CC_GRID,                                 /* where across the lens the grid is, 1 .. 127; 0 nowhere */
-    CC_ZOOM,                                 /* 1 the spectrum is three octaves, around what is turned; the lens has a line */
-    CC_HELD,                                 /* .. 13: the notes held of the twelve, a bit each, six and six */
-    CC_SPEED = 14,                           /* the tunnel's: half the tempo; 0 stopped */
-    CC_BASS,                                 /* how loud the bass of the whole mix is, 0 .. 127 */
+    CC_PLACE,                                /* how far a recording is, 0 .. 127 */
+    CC_PIECES,                               /* what a recording's ring is cut into, see MOST_BEATS */
     CC_LEVEL = 24,                           /* the output's peak: 127 full scale, 2 less a dB */
-    CC_WARN,                                 /* what is wrong with it, bit WARN_* */
+    CC_WARN,                                 /* 1: the line of what is so now is about something wrong */
     CC_KNOB,                                 /* the one a hand is on; 4 none */
     CC_CENTS,                                /* 64 + how far the output's note is off */
-    CC_DIAL,                                 /* .. 31: where the knobs are, 0 .. 127 */
-    CC_KIND = CC_DIAL + NKNOBS,              /* .. 35: KIND_*, or one more than the options there are */
-    NCC = CC_KIND + NKNOBS
+    CC_AT,                                   /* .. 31: where each knob stands, 0 .. 127 */
+    CC_DIAL = CC_AT + NKNOBS,                /* .. 35: 0 none, 1 from its beginning, 2 from its middle, else one more than its options */
+    CC_CLIP = 48,                            /* .. 79: the clips in view, track by track, CLIP_* */
+    CC_ALONG = CC_CLIP + NTRACKS * NROWS,    /* .. 87: how far each track's clip is, 0 .. 127 */
+    CC_TRACK = CC_ALONG + NTRACKS,           /* .. 95: TRACK_*, and 8 for each step of its colour */
+    NCC = CC_TRACK + NTRACKS
 };
-enum { KIND_NONE, KIND_PLAIN, KIND_BIPOLAR };
-enum { VIEW_KNOBS, VIEW_WAVE, VIEW_SPECTRUM, VIEW_LOUDNESS, VIEW_INPUT, VIEW_LENS, VIEW_RECORDING, VIEW_TUNER, VIEW_METER, VIEW_CIRCLE,
-       VIEW_HIT, VIEW_ENVELOPE, VIEW_BITE, VIEW_GROWL, VIEW_VOICES, VIEW_CLOUD, VIEW_TUNNEL };
-enum { SIDE_BOTH, SIDE_AFTER, SIDE_BEFORE };
-enum { WARN_OVER, WARN_PHASE, WARN_SUB, NWARN };
+enum { VIEW_KNOBS, VIEW_GRID, VIEW_RECORDING, VIEW_TUNER };
+enum { CLIP_NONE, CLIP_RESTS, CLIP_PLAYS, CLIP_WAITS };
+enum { TRACK_MUTED = 1, TRACK_OVER = 2, TRACK_OWN = 4, TRACK_NONE = 64 };
 
 /* and its texts, on channel 15 */
 enum {
-    T_TITLE = 1,                             /* the patch, or what else one works on */
+    T_TITLE = 1,                             /* what a recording's number counts */
     T_COUNT,                                 /* the bars or beats of a recording */
-    T_NAME,                                  /* .. 6: the knobs' names, where the phone does not have them */
+    T_NAME,                                  /* .. 6: the knobs' names */
     T_VALUE = T_NAME + NKNOBS,               /* .. 10: what they are at this moment */
     T_UNIT = T_VALUE + NKNOBS,
-    T_TEMPO = T_UNIT + NKNOBS,
-    T_NOTE,                                  /* what the output plays, "A2" */
-    T_PEAK,                                  /* in dB */
+    T_NOTE = T_UNIT + NKNOBS,                /* what the output plays, "A2" */
+    T_STATS,                                 /* what is so now and good to know: "ARP OCT +1" */
     NTEXTS
 };
-#define TEXT_MAX 12u
+#define TEXT_MAX 16u
 #define TEXT_END 127u
 
-/* and its curves, on channel 14: what is heard, and what was before a knob was turned, or before the effect; of the lens
- * its line's left and right half, or as of a hit the highest and the lowest, of the level how far right and how far up the two sides are */
-enum { CURVE_BEGIN, CURVE_SHOW, CURVE_CLEAR, NOTES_CLEAR };
-enum { C_NOW, C_BEFORE, NCURVES };
-#define POINTS 64u
-
-/* the notes that come in, on channel 14 as well: 9D note velocity those of the selected track, AD channel velocity any */
-#define NSTRUCK 48u
-#define CHANNELS 16u                         /* the 16th is the keys */
-typedef struct {
-    uint32_t at, end;                        /* when it was struck, and let go; 0 while it is held */
-    uint8_t note, loud;                      /* 0 is none */
-} struck_t;
+/* and hits, on channel 14: AD n loud, one of track n, from 1 on, and the beat */
+#define HIT_BAR 9u                           /* the channels a new bar and another beat come in on */
+#define HIT_BEAT 10u
+#define NHITS 11u
 
 #define C_LABEL RGB(140, 140, 140)
 #define C_REC RGB(255, 40, 40)
@@ -94,11 +83,8 @@ typedef struct {
     uint8_t cc[NCC];
     char text[NTEXTS][TEXT_MAX + 1u];
     uint8_t light[NLIGHTS];                  /* the buttons, PLAY's green, the keys; see lights() */
-    uint8_t curve[NCURVES][POINTS], has_curve[NCURVES];
-    struck_t struck[NSTRUCK];                /* a ring, `last` the newest */
-    uint32_t last;
-    uint32_t hit_at[CHANNELS + 1u];          /* a channel's last note */
-    uint8_t hit[CHANNELS + 1u];              /* and how hard it was */
+    uint32_t hit_at[NHITS];                  /* the last hit of each */
+    uint8_t hit[NHITS];                      /* and how loud it was */
 } word_t;
 
 /* the phone's word: written by the audio interrupt, copied by the main loop under plat_lock */
@@ -108,10 +94,6 @@ static struct {                              /* the text coming in, shown only o
     uint32_t field, len;
     char text[TEXT_MAX + 1u];
 } coming = {.field = NTEXTS};
-static struct {                              /* and the curve */
-    uint32_t len;
-    uint8_t point[POINTS];
-} drawing;
 
 static struct {
     uint32_t keys, btn;                      /* held at the last input */
@@ -128,20 +110,12 @@ static struct {
     uint8_t linked, alone;                   /* a Bluetooth link is up; the screen waits for the phone */
 } ui;
 
-#define ROWS 14u                             /* of a landscape: how it was, the newest in front */
-
 /* what is on the way to what the phone said, so nothing jumps */
 static struct {
-    uint32_t at, row_at, pair_at;            /* the last frame, the last row, the pair's last change */
-    float curve[POINTS];
-    uint8_t pair[NCURVES][POINTS];           /* two curves of one moment, however they came in */
-    uint8_t row[ROWS + 1u][POINTS];
-    float dial[NKNOBS], level, hold, cents, place;
+    uint32_t at;                             /* the last frame */
+    float level, cents, place, along[NTRACKS], turned[NKNOBS], grip[NKNOBS];
     char note[TEXT_MAX + 1u];                /* the last one that was clear, and when */
     uint32_t note_at;
-    float low, high;                         /* the notes in view */
-    uint32_t hold_at;
-    uint8_t dial_kind[NKNOBS];
     uint8_t moves;                           /* there is something to draw */
 } motion;
 

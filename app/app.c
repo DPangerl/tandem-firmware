@@ -261,16 +261,8 @@ static void take_word(void)
         motion.moves |= i != CC_BATCH && now.cc[i] != ui.shown.cc[i];
     for (i = 0; i < NTEXTS; i++)
         motion.moves |= !same_text(now.text[i], ui.shown.text[i]);
-    for (i = 0; i < NCURVES; i++)
-        motion.moves |= now.has_curve[i] != ui.shown.has_curve[i] || memcmp(now.curve[i], ui.shown.curve[i], POINTS);
-    motion.moves |= now.last != ui.shown.last || memcmp(now.hit_at, ui.shown.hit_at, sizeof now.hit_at);
-    for (i = 1; i <= CHANNELS; i++)
-        if (now.cc[CC_VIEW] == VIEW_TUNNEL && now.hit_at[i] != ui.shown.hit_at[i])
-            tunnel_hit(i - 1u, now.hit[i]);
-    i = now.cc[CC_VIEW] != ui.shown.cc[CC_VIEW] || now.cc[CC_ZOOM] != ui.shown.cc[CC_ZOOM];
+    motion.moves |= memcmp(now.hit_at, ui.shown.hit_at, sizeof now.hit_at) != 0;
     ui.shown = now;
-    if (i)
-        motion_clear();
 }
 
 void app_ui_init(void)
@@ -302,7 +294,6 @@ void app_frame(void)
     if (ui.alone == ui.shown.heard) {        /* the phone's first word, or the link lost */
         ui.alone = !ui.shown.heard;
         ui.waiting = 0;
-        motion_clear();
         motion.moves = page_whole = 1;
         lcd_fill(0, 0, SCREEN, SCREEN, C_BLACK);
     }
@@ -347,7 +338,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     (void)b, (void)c, (void)d;
     if (strcmp(cmd, "text") && strcmp(cmd, "expect_text"))
         return 0;
-    sscanf(plat_host_line, "%*s %*s %12[^\n]", words);
+    sscanf(plat_host_line, "%*s %*s %16[^\n]", words);
     if (cmd[0] == 'e') {
         int same = n < NTEXTS && same_text(ui.shown.text[n], words);
         printf("%s text %u \"%s\"\n", same ? "  ok" : "FAIL", (unsigned)n, words);
