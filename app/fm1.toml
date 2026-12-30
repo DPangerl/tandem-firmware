@@ -1,6 +1,6 @@
 # Build settings (tools/build.py)
 name = "TANDEM"              # APP_NAME is in app.h; this names the build's files
-id_prefix = "FM-1_14925"       # package identity: dev builds FM-1_1492500, releases FM-1_14925XXYYZZ
+id_prefix = "FM-1_34"          # package identity: dev builds FM-1_3400, releases FM-1_34XXYYZZ (the hub takes 8 digits at most)
 usb_manufacturer = "DPangerl"
 usb_product = "Tandem FM-1"
 title = "Tandem"
