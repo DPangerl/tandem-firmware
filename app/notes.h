@@ -142,8 +142,7 @@ static void draw_input(float passed)
     follow_notes(passed);
     draw_roll();
     draw_channels();
-    if (!draw_turned(WIDE - 64))
-        draw_struck();
+    draw_struck();
 }
 
 /* ---- what ARP plays */
@@ -151,17 +150,49 @@ static void draw_input(float passed)
 #define TRAIL 12u
 #define TRAIL_MS 2400.0f
 
+#define HELD_R 78.0f
+
+/* the notes held, joined: the chord as a shape */
+static void draw_held(uint32_t held)
+{
+    float x0 = 0.0f, y0 = 0.0f, first_x = 0.0f, first_y = 0.0f;
+    uint32_t i, n = 0;
+    for (i = 0; i < 12u; i++) {
+        float angle = (float)i * FM_PI / 6.0f, x = 120.0f + fm_sinf(angle) * HELD_R, y = 120.0f - fm_cosf(angle) * HELD_R;
+        if (!(held >> i & 1u))
+            continue;
+        if (n++) {
+            line(x0, y0, x, y, 1.6f, dim(0.45f));
+        } else {
+            first_x = x;
+            first_y = y;
+        }
+        x0 = x;
+        y0 = y;
+    }
+    if (n > 2u)
+        line(x0, y0, first_x, first_y, 1.6f, dim(0.45f));
+    for (i = 0; i < 12u; i++) {
+        float angle = (float)i * FM_PI / 6.0f, x = 120.0f + fm_sinf(angle) * HELD_R, y = 120.0f - fm_cosf(angle) * HELD_R;
+        if (!(held >> i & 1u))
+            continue;
+        line(x, y, x, y, 17.0f, color());
+        line(x, y, x, y, 11.0f, C_BLACK);
+    }
+}
+
 /* The twelve notes in a circle, C on top, an octave higher further out, and the way from each one played to the next */
 static void draw_circle(void)
 {
     static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     float x1 = 0.0f, y1 = 0.0f;
-    uint32_t i, has_next = 0;
+    uint32_t i, has_next = 0, held = ui.shown.cc[CC_HELD] | (uint32_t)ui.shown.cc[CC_HELD + 1] << 6;
     for (i = 0; i < 12u; i++) {
         float angle = (float)i * FM_PI / 6.0f, x = fm_sinf(angle), y = -fm_cosf(angle);
         line(120.0f + x * 34.0f, 120.0f + y * 34.0f, 120.0f + x * 94.0f, 120.0f + y * 94.0f, 1.0f, dim(0.2f));
-        centred(120 + (int32_t)(x * 108.0f), 127 + (int32_t)(y * 108.0f), &FONT_XS, NAME[i], dim(0.75f));
+        centred(120 + (int32_t)(x * 108.0f), 127 + (int32_t)(y * 108.0f), held >> i & 1u ? &FONT_B : &FONT_XS, NAME[i], held >> i & 1u ? C_WHITE : dim(0.75f));
     }
+    draw_held(held);
     for (i = 0; i < TRAIL; i++) {
         const struck_t *s = &ui.shown.struck[(ui.shown.last + NSTRUCK - i) % NSTRUCK];
         float fresh = 1.0f - (float)(motion.at - s->at) / TRAIL_MS, angle = (float)(s->note % 12u) * FM_PI / 6.0f, r, x, y;
@@ -179,8 +210,101 @@ static void draw_circle(void)
         has_next = 1;
         motion.moves = 1;
     }
-    if (ui.shown.cc[CC_KNOB] < NKNOBS && ui.shown.text[T_VALUE + ui.shown.cc[CC_KNOB]][0]) {
-        cv_rect(76, 94, 88, 52, C_BLACK);
-        draw_value(ui.shown.cc[CC_KNOB], 120, 120, 84, &FONT_L, C_WHITE);
+}
+
+/* ---- the tunnel */
+
+#define NRINGS 48u
+#define RADII 340u                           /* half pixels from the middle to a corner */
+#define FLIGHT 4.0f                          /* beats from the middle to the edge */
+#define DRIFT 0.35f                          /* beats a second while the song is stopped */
+#define BAR_COLOR 8u                         /* a new bar's ring is white */
+
+static struct {
+    struct { float way; uint8_t color, loud; } ring[NRINGS];     /* way: 0 in the middle, 1 at the edge; loud 0 is none */
+    float beat, bass;
+    uint32_t next;
+} tunnel;
+
+/* a track's hit, by its colour, or a new bar */
+static void tunnel_hit(uint32_t c, uint32_t loud)
+{
+    if (c > BAR_COLOR || !loud)
+        return;
+    if (c == BAR_COLOR)
+        tunnel.beat = fm_floorf(tunnel.beat + 0.5f);
+    tunnel.ring[tunnel.next].way = 0.0f;
+    tunnel.ring[tunnel.next].color = (uint8_t)c;
+    tunnel.ring[tunnel.next].loud = (uint8_t)loud;
+    tunnel.next = (tunnel.next + 1u) % NRINGS;
+}
+
+static uint16_t tunnel_light[3][RADII];      /* red, green and blue at each radius */
+
+/* near the middle it is slow, as what is far away */
+static float tunnel_radius(float way) { return 5.0f * fm_exp2f(way * 5.2f); }
+
+/* light around radius `r`, `width` of it full and a glow beside */
+static void tunnel_glow(float r, float width, uint16_t c, float bright)
+{
+    const float parts[3] = {(float)(c >> 11) * 8.2f, (float)(c >> 5 & 63u) * 4.0f, (float)(c & 31u) * 8.2f};
+    float reach = width * 3.0f + 1.0f;
+    int32_t i = (int32_t)((r - reach) * 2.0f), last = (int32_t)((r + reach) * 2.0f), k;
+    if (i < 0)
+        i = 0;
+    if (last > (int32_t)RADII - 1)
+        last = (int32_t)RADII - 1;
+    for (; i <= last; i++) {
+        float far = fm_fabsf((float)i * 0.5f - r), glow = fm_clampf(1.0f - far / reach, 0.0f, 1.0f), a = bright * fm_maxf(cover(width, far), 0.35f * glow * glow);
+        for (k = 0; k < 3; k++)
+            tunnel_light[k][i] = (uint16_t)(tunnel_light[k][i] + (uint32_t)(a * parts[k]));
+    }
+}
+
+/* A flight through the whole song: each hit is a ring in its track's colour, thicker and brighter the louder it is, and the
+ * bass widens it all. Every ring lies round the middle, so the light is worked out once for each radius, however many there are */
+static void draw_tunnel(float passed)
+{
+    static uint16_t shade[RADII];
+    uint32_t i;
+    float tempo = (float)ui.shown.cc[CC_SPEED] / 30.0f, beats = fm_minf(passed, 100.0f) * 0.001f * (tempo > 0.0f ? tempo : DRIFT);
+    float bass = (float)ui.shown.cc[CC_BASS] / 127.0f, all = tempo > 0.0f ? 1.0f : 0.6f, swell;
+    int32_t x, y;
+    (void)ease(&tunnel.bass, bass, passed, bass > tunnel.bass ? 20.0f : 140.0f, 0.005f);
+    swell = 1.0f + 0.14f * tunnel.bass;
+    tunnel.beat += beats;
+    if (tunnel.beat >= 1024.0f)
+        tunnel.beat -= 1024.0f;
+    memset(tunnel_light, 0, sizeof tunnel_light);
+    for (i = 0; i < 8u; i++) {               /* its wall, a line each half beat */
+        float half = tunnel.beat * 2.0f, way = ((float)i + half - fm_floorf(half)) / 8.0f, r = tunnel_radius(way) * swell;
+        tunnel_glow(r, 0.5f + r / 160.0f, color(), all * way * (0.16f + 0.3f * tunnel.bass));
+    }
+    for (i = 0; i < NRINGS; i++) {
+        float loud = (float)tunnel.ring[i].loud / 127.0f, way = tunnel.ring[i].way, r;
+        if (!tunnel.ring[i].loud)
+            continue;
+        r = tunnel_radius(way) * swell;
+        if (way < 0.08f)                     /* it flashes up in the middle */
+            tunnel_glow(0.0f, 9.0f + 8.0f * loud, COLORS[tunnel.ring[i].color], loud * (1.0f - way / 0.08f));
+        tunnel_glow(r, (0.8f + 3.2f * loud) * (0.3f + r / 80.0f), COLORS[tunnel.ring[i].color], all * (0.25f + 0.75f * loud) * (0.45f + 0.55f * way));
+        tunnel.ring[i].way += beats / FLIGHT;
+        if (tunnel.ring[i].way > 1.0f)
+            tunnel.ring[i].loud = 0;
+    }
+    for (i = 0; i < RADII; i++) {
+        uint32_t r = tunnel_light[0][i], g = tunnel_light[1][i], b = tunnel_light[2][i];
+        shade[i] = swap16((uint16_t)RGB(r > 255u ? 255u : r, g > 255u ? 255u : g, b > 255u ? 255u : b));
+    }
+    input();
+    for (y = 0; y < SCREEN / 2; y++) {       /* a quarter, and with it the other three */
+        uint16_t *up = page_row(page, SCREEN / 2 - 1 - y), *down = page_row(page, SCREEN / 2 + y);
+        uint32_t far = 0, down2 = (uint32_t)((2 * y + 1) * (2 * y + 1));
+        for (x = 0; x < SCREEN / 2; x++) {
+            uint32_t d2 = (uint32_t)((2 * x + 1) * (2 * x + 1)) + down2;
+            while ((far + 1u) * (far + 1u) <= d2)
+                far++;
+            up[SCREEN / 2 - 1 - x] = up[SCREEN / 2 + x] = down[SCREEN / 2 - 1 - x] = down[SCREEN / 2 + x] = shade[far];
+        }
     }
 }

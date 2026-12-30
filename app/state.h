@@ -31,9 +31,13 @@ enum {
     CC_VIEW,                                 /* what the screen has, VIEW_* */
     CC_REC,                                  /* 0 not, 1 armed, 2 recording */
     CC_SCREEN = 7,                           /* the screen's brightness in quarters; 0 as it is */
-    CC_PLACE,                                /* how far a recording is, 0 .. 127 */
+    CC_PLACE,                                /* how far a recording is, or the note, 0 .. 127 */
     CC_SIDE,                                 /* what of the lens is kept, SIDE_* */
     CC_GRID,                                 /* where across the lens the grid is, 1 .. 127; 0 nowhere */
+    CC_ZOOM,                                 /* 1 the spectrum is three octaves, around what is turned; the lens has a line */
+    CC_HELD,                                 /* .. 13: the notes held of the twelve, a bit each, six and six */
+    CC_SPEED = 14,                           /* the tunnel's: half the tempo; 0 stopped */
+    CC_BASS,                                 /* how loud the bass of the whole mix is, 0 .. 127 */
     CC_LEVEL = 24,                           /* the output's peak: 127 full scale, 2 less a dB */
     CC_WARN,                                 /* what is wrong with it, bit WARN_* */
     CC_KNOB,                                 /* the one a hand is on; 4 none */
@@ -43,7 +47,8 @@ enum {
     NCC = CC_KIND + NKNOBS
 };
 enum { KIND_NONE, KIND_PLAIN, KIND_BIPOLAR };
-enum { VIEW_KNOBS, VIEW_WAVE, VIEW_SPECTRUM, VIEW_LOUDNESS, VIEW_INPUT, VIEW_LENS, VIEW_RECORDING, VIEW_TUNER, VIEW_METER, VIEW_CIRCLE };
+enum { VIEW_KNOBS, VIEW_WAVE, VIEW_SPECTRUM, VIEW_LOUDNESS, VIEW_INPUT, VIEW_LENS, VIEW_RECORDING, VIEW_TUNER, VIEW_METER, VIEW_CIRCLE,
+       VIEW_HIT, VIEW_ENVELOPE, VIEW_BITE, VIEW_GROWL, VIEW_VOICES, VIEW_CLOUD, VIEW_TUNNEL };
 enum { SIDE_BOTH, SIDE_AFTER, SIDE_BEFORE };
 enum { WARN_OVER, WARN_PHASE, WARN_SUB, NWARN };
 
@@ -62,8 +67,8 @@ enum {
 #define TEXT_MAX 12u
 #define TEXT_END 127u
 
-/* and its curves, on channel 14: what is heard, and what was before a knob was turned; of the lens the highest
- * and the lowest of its wave */
+/* and its curves, on channel 14: what is heard, and what was before a knob was turned, or before the effect; of the lens
+ * its line's left and right half, or as of a hit the highest and the lowest, of the level how far right and how far up the two sides are */
 enum { CURVE_BEGIN, CURVE_SHOW, CURVE_CLEAR, NOTES_CLEAR };
 enum { C_NOW, C_BEFORE, NCURVES };
 #define POINTS 64u
@@ -127,8 +132,9 @@ static struct {
 
 /* what is on the way to what the phone said, so nothing jumps */
 static struct {
-    uint32_t at, row_at, curve_at;           /* the last frame, the last row, the curve's last change */
+    uint32_t at, row_at, pair_at;            /* the last frame, the last row, the pair's last change */
     float curve[POINTS];
+    uint8_t pair[NCURVES][POINTS];           /* two curves of one moment, however they came in */
     uint8_t row[ROWS + 1u][POINTS];
     float dial[NKNOBS], level, hold, cents, place;
     char note[TEXT_MAX + 1u];                /* the last one that was clear, and when */

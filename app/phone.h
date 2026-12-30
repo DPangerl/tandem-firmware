@@ -109,8 +109,9 @@ static void receive(uint32_t st, uint32_t d1, uint32_t d2)
     } else if (!said.heard) {
         return;
     } else if (st == 0xBFu && d1 < NCC) {
-        if (d1 == CC_VIEW && d2 != said.cc[d1]) {
+        if ((d1 == CC_VIEW || d1 == CC_ZOOM) && d2 != said.cc[d1])
             memset(said.has_curve, 0, sizeof said.has_curve);
+        if (d1 == CC_VIEW && d2 != said.cc[d1]) {
             memset(said.struck, 0, sizeof said.struck);
             memset(said.hit, 0, sizeof said.hit);
         }

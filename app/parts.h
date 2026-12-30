@@ -29,6 +29,13 @@ static const felucca_font_t *fitting(const felucca_font_t *f, const char *s, int
     return f;
 }
 
+/* the knob a hand is on that has a value, or NKNOBS */
+static uint32_t turned_knob(void)
+{
+    uint32_t knob = ui.shown.cc[CC_KNOB];
+    return knob < NKNOBS && ui.shown.text[T_VALUE + knob][0] ? knob : NKNOBS;
+}
+
 /* in the middle of x, its letters standing on `foot` */
 static void centred(int32_t x, int32_t foot, const felucca_font_t *f, const char *s, uint16_t c)
 {
@@ -65,6 +72,8 @@ static void draw_top(void)
 }
 
 /* ---- the sound */
+
+#define GHOST mixed(C_BLACK, C_WHITE, 0.6f)
 
 /* How it was lies behind how it is, as a wavetable does on the phone, and moves away. The front line stands on `base` for a
  * spectrum and swings around it for a wave, `tall` high; `rows` of them, each `skew` further right and `rise` further up */
@@ -106,7 +115,7 @@ static void draw_land(const land_t *land)
         for (i = 0; i < POINTS; i++)
             y[0][i] = land_y(land, (float)ui.shown.curve[C_BEFORE][i], 0.0f);
         nearest_clear();
-        across(y[0], POINTS, land->left, land->left + wide, 1.3f, mixed(C_BLACK, C_WHITE, 0.6f), 0);
+        across(y[0], POINTS, land->left, land->left + wide, 1.3f, GHOST, 0);
         for (i = 0; i < POINTS; i++)
             y[0][i] = land_y(land, motion.curve[i], 0.0f);
         across(y[0], POINTS, land->left, land->left + wide, 2.6f, color(), 0);
@@ -124,11 +133,12 @@ static void mark(float x, const char *s)
 
 #define TALL 74.0f
 
-/* the last 4 seconds, as loud above the middle as below it, moving to the left */
+/* the last 4 seconds, as loud above the middle as below it, moving to the left. Before the effect: the thin line */
 static void draw_loudness(void)
 {
     const float left = EDGE, right = 226, middle = (PICTURE_Y + PICTURE_FOOT) / 2, step = (right - left) / (float)(POINTS - 1u);
-    float on = fm_minf((float)(motion.at - motion.curve_at) / STEP_MS, 1.0f), last = motion.curve[POINTS - 1u] / 127.0f, pulse = wave_of(motion.at, 700);
+    float on = fm_minf((float)(motion.at - motion.pair_at) / STEP_MS, 1.0f), last = (float)motion.pair[C_NOW][POINTS - 1u] / 127.0f, pulse = wave_of(motion.at, 700);
+    const uint8_t *now = motion.pair[C_NOW];
     int32_t x;
     line(left, PICTURE_FOOT, right, PICTURE_FOOT, 1.0f, dim(0.45f));
     mark(left + (right - left) * 0.25f, "3 s");
@@ -137,9 +147,18 @@ static void draw_loudness(void)
     for (x = (int32_t)left; x < (int32_t)right; x += 2) {
         float at = fm_clampf(((float)x - left) / step + on - 1.0f, 0.0f, (float)(POINTS - 1u)), high, age = ((float)x - left) / (right - left);
         uint32_t i = (uint32_t)at < POINTS - 2u ? (uint32_t)at : POINTS - 2u;
-        high = (motion.curve[i] + (motion.curve[i + 1u] - motion.curve[i]) * (at - (float)i)) * TALL / 127.0f + 0.6f;
+        high = ((float)now[i] + (float)(now[i + 1u] - now[i]) * (at - (float)i)) * TALL / 127.0f + 0.6f;
         line((float)x, middle - high, (float)x, middle + high, 1.0f, dim(0.25f + 0.75f * age * age));
     }
+    if (ui.shown.has_curve[C_BEFORE])
+        for (x = -1; x <= 1; x += 2) {
+            static float y[POINTS];
+            uint32_t i;
+            for (i = 0; i < POINTS; i++)
+                y[i] = middle + (float)x * ((float)motion.pair[C_BEFORE][i] * TALL / 127.0f + 0.6f);
+            nearest_clear();
+            across(y, POINTS, left + (1.0f - on) * step, right + (1.0f - on) * step, 1.3f, GHOST, 0);
+        }
     line(right, PICTURE_Y + 6, right, PICTURE_FOOT - 6, 1.0f, dim(0.6f));
     for (x = -1; x <= 1; x += 2) {
         float y = middle + (float)x * (last * TALL + 0.6f);

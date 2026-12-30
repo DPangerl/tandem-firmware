@@ -262,12 +262,12 @@ static void take_word(void)
     for (i = 0; i < NTEXTS; i++)
         motion.moves |= !same_text(now.text[i], ui.shown.text[i]);
     for (i = 0; i < NCURVES; i++)
-        if (now.has_curve[i] != ui.shown.has_curve[i] || memcmp(now.curve[i], ui.shown.curve[i], POINTS)) {
-            motion.moves = 1;
-            motion.curve_at = ui.word_at;
-        }
+        motion.moves |= now.has_curve[i] != ui.shown.has_curve[i] || memcmp(now.curve[i], ui.shown.curve[i], POINTS);
     motion.moves |= now.last != ui.shown.last || memcmp(now.hit_at, ui.shown.hit_at, sizeof now.hit_at);
-    i = now.cc[CC_VIEW] != ui.shown.cc[CC_VIEW];
+    for (i = 1; i <= CHANNELS; i++)
+        if (now.cc[CC_VIEW] == VIEW_TUNNEL && now.hit_at[i] != ui.shown.hit_at[i])
+            tunnel_hit(i - 1u, now.hit[i]);
+    i = now.cc[CC_VIEW] != ui.shown.cc[CC_VIEW] || now.cc[CC_ZOOM] != ui.shown.cc[CC_ZOOM];
     ui.shown = now;
     if (i)
         motion_clear();
