@@ -5,5 +5,6 @@
     "groove"
   ],
   "image": "docs/card.png",
-  "color": "#FF4A1C"
+  "color": "#FF4A1C",
+  "verify": "hub-8c9eb0b4"
 }
